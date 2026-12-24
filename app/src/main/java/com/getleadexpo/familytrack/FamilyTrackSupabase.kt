@@ -5,7 +5,6 @@ import io.github.jan.supabase.auth.Auth
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.functions.Functions
 import io.github.jan.supabase.functions.functions
-import io.github.jan.supabase.functions.invoke
 import io.github.jan.supabase.postgrest.Postgrest
 import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.postgrest.postgrest
@@ -20,6 +19,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.JsonPrimitive
+import io.ktor.client.statement.bodyAsText
 
 @Serializable
 data class DeviceSharingParams(val p_device_id: String, val p_enabled: Boolean)
@@ -83,7 +83,7 @@ object FamilyTrackSupabase {
                 put("connectivity_state", params.p_connectivity_state)
             }
         )
-        val payload = runCatching { Json.parseToJsonElement(response.decodeToString()).jsonObject }
+        val payload = runCatching { Json.parseToJsonElement(response.bodyAsText()).jsonObject }
             .getOrElse { throw IllegalStateException("The device status service returned an unreadable response.") }
         require(payload["status_updated"]?.jsonPrimitive?.contentOrNull == "true") {
             payload["error"]?.jsonPrimitive?.contentOrNull ?: "Device status sync failed."
