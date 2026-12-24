@@ -211,7 +211,48 @@ private fun FamilyTrackApp() {
         } else {
             Text("This phone is paired", style = MaterialTheme.typography.titleLarge)
             Text("Consent was recorded. Pairing does not start background location or app-usage collection automatically.")
-            Text("You will be able to pause or revoke sharing in the completed sharing controls.")
+
+            val savedCategories = context.getSharedPreferences("familytrack_device", Context.MODE_PRIVATE)
+                .getStringSet("consent_categories", emptySet()).orEmpty()
+            if ("app_usage" in savedCategories) {
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("App usage history", fontWeight = FontWeight.SemiBold)
+                        Text("Only foreground/background app events and app names are synced. No messages, notifications, typed text, passwords, or screen contents are collected.")
+                        Text(if (usageAccess) "Usage Access: enabled" else "Usage Access: required")
+                        OutlinedButton(
+                            onClick = { context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Open Usage Access settings") }
+                        TextButton(onClick = { usageAccess = hasUsageAccess(context) }) {
+                            Text("Refresh permission status")
+                        }
+                        Button(
+                            enabled = !busy && usageAccess,
+                            modifier = Modifier.fillMaxWidth(),
+                            onClick = {
+                                launchTask {
+                                    val prefs = context.getSharedPreferences("familytrack_device", Context.MODE_PRIVATE)
+                                    val deviceId = prefs.getString("device_id", null)
+                                        ?: error("Paired device ID is missing. Sign out and sign in again.")
+                                    val familyId = prefs.getString("family_id", null)
+                                        ?: error("Family ID is missing. Sign out and sign in again.")
+                                    val uploaded = UsageSync.syncRecentUsage(context, deviceId, familyId)
+                                    message = if (uploaded == 0) {
+                                        "No new app usage events were available to sync."
+                                    } else {
+                                        "Synced $uploaded app usage events."
+                                    }
+                                }
+                            }
+                        ) { Text(if (busy) "Syncing…" else "Sync recent app usage") }
+                    }
+                }
+            } else {
+                Text("App Usage was not included in the consent you granted. No app usage events will be collected.")
+            }
+
+            Text("You can sign out at any time. Sharing controls remain owner-controlled.")
             Button(onClick = {
                 launchTask {
                     FamilyTrackSupabase.client.auth.signOut()
