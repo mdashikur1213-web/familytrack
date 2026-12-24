@@ -41,6 +41,12 @@ type SafetyAlert = {
   created_at: string;
   read_at: string | null;
 };
+type ScreenEvent = {
+  id: number;
+  device_id: string;
+  event_type: "screen_on" | "screen_off";
+  event_at: string;
+};
 
 const consentLabels = [
   ["location", "Live location"],
@@ -88,7 +94,7 @@ export default function App() {
   const [familyName, setFamilyName] = useState("");
   const [devices, setDevices] = useState<Device[]>([]);
   const [events, setEvents] = useState<UsageEvent[]>([]);
-  const [locations, setLocations] = useState<LocationPoint[]>([]);\n  const [alerts, setAlerts] = useState<SafetyAlert[]>([]);
+  const [locations, setLocations] = useState<LocationPoint[]>([]);\n  const [alerts, setAlerts] = useState<SafetyAlert[]>([]);\n  const [screenEvents, setScreenEvents] = useState<ScreenEvent[]>([]);
   const [mapDeviceId, setMapDeviceId] = useState("");
   const [pairingCode, setPairingCode] = useState("");
   const [pairingExpiry, setPairingExpiry] = useState("");
@@ -118,7 +124,7 @@ export default function App() {
   }, []);
 
   const loadFamilyData = useCallback(async (id: string) => {
-    const [deviceResult, eventResult, locationResult, alertResult] = await Promise.all([
+    const [deviceResult, eventResult, locationResult, alertResult, screenResult] = await Promise.all([
       supabase.from("devices")
         .select("id, device_name, is_online, sharing_enabled, location_permission, location_services_enabled, connectivity_state, battery_percent, battery_charging, last_seen_at, last_location_at")
         .eq("family_id", id)
@@ -138,6 +144,11 @@ export default function App() {
         .select("id, device_id, alert_type, message, created_at, read_at")
         .eq("family_id", id)
         .order("created_at", { ascending: false })
+        .limit(30),
+      supabase.from("screen_events")
+        .select("id, device_id, event_type, event_at")
+        .eq("family_id", id)
+        .order("event_at", { ascending: false })
         .limit(30),
     ]);
     if (deviceResult.error) throw deviceResult.error;
@@ -188,6 +199,9 @@ export default function App() {
         loadFamilyData(familyId).catch((reason) => setError(readableError(reason)));
       })
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "alerts", filter: `family_id=eq.${familyId}` }, () => {
+        loadFamilyData(familyId).catch((reason) => setError(readableError(reason)));
+      })
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "screen_events", filter: `family_id=eq.${familyId}` }, () => {
         loadFamilyData(familyId).catch((reason) => setError(readableError(reason)));
       })
       .subscribe();
@@ -422,6 +436,7 @@ export default function App() {
           <div className="consent-list">{consentLabels.map(([value, label]) => <div key={value} className="consent-item"><span className="consent-bullet">•</span><span>{label}</span></div>)}</div>
           <p className="helper-text">The administrator cannot grant these permissions on the owner's behalf.</p>
         </article>
+        <article className="panel"><p className="eyebrow">SCREEN ACTIVITY</p><h3>Screen on/off history</h3>{screenEvents.length === 0 ? <p className="muted small-text">No screen events have been shared yet. This requires the device owner to grant Screen Events consent and Android Usage Access.</p> : <div className="event-list">{screenEvents.slice(0, 10).map((event) => <div className="event-row" key={event.id}><div><strong>{devices.find((device) => device.id === event.device_id)?.device_name ?? "Device"}</strong><small>{event.event_type === "screen_on" ? "Screen turned on" : "Screen turned off"}</small></div><time>{formatDate(event.event_at)}</time></div>)}</div>}</article>
         <article className="panel"><p className="eyebrow">APP ACTIVITY</p><h3>Shared app usage</h3>{events.length === 0 ? <p className="muted small-text">No app-usage events have been shared yet. App usage remains optional and requires the device owner to enable Usage Access.</p> : <div className="event-list">{events.slice(0, 8).map((event) => <div className="event-row" key={event.id}><div><strong>{event.app_label || event.package_name}</strong><small>{event.event_type === "foreground" ? "App opened" : "App left foreground"}</small></div><time>{formatDate(event.event_at)}</time></div>)}</div>}</article>
       </section>
     </>}
