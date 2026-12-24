@@ -26,10 +26,10 @@ The live project has 19 migrations, all source-controlled in `supabase/migration
 - 20261224215829 - owner_device_status_rpc
 - 20261224215933 - replace_device_status_rpc_and_consolidate_safe_zone_policies
 - 20261224220500 - safe_zones_realtime_publication
-- 20261225001000 - familytrack_device_display_names
-- 20261225002000 - familytrack_device_rename_invoker_and_audit
-- 20261225003000 - familytrack_device_rename_admin_guard
-- 20261225004000 - familytrack_consolidate_device_update_policy
+- 20261224221815 - familytrack_device_display_names
+- 20261224222449 - familytrack_device_rename_invoker_and_audit
+- 20261224222601 - familytrack_device_rename_admin_guard
+- 20261224222628 - familytrack_consolidate_device_update_policy
 
 There are 11 public tables. RLS is enabled on all 11. Pairing codes are intentionally inaccessible to client roles. Telemetry writes require device ownership and active consent for the matching category.
 
