@@ -81,10 +81,9 @@ class LocationSharingService : Service() {
         }
         if (intent?.action != ACTION_START) return START_NOT_STICKY
 
-        val prefs = getSharedPreferences("familytrack_device", Context.MODE_PRIVATE)
-        deviceId = prefs.getString("device_id", null)
-        familyId = prefs.getString("family_id", null)
-        val consent = prefs.getStringSet("consent_categories", emptySet()).orEmpty()
+        deviceId = SecureDeviceStorage.getString(this, "device_id")
+        familyId = SecureDeviceStorage.getString(this, "family_id")
+        val consent = SecureDeviceStorage.getStringSet(this, "consent_categories")
         safeZonesEnabled = "safe_zones" in consent
         if (deviceId.isNullOrBlank() || familyId.isNullOrBlank() ||
             ("location" !in consent && "location_history" !in consent) ||
