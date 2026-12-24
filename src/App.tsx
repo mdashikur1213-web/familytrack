@@ -53,6 +53,10 @@ function formatDate(value: string | null) {
   return new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
 }
 
+function isLocationFresh(value: string | null) {
+  return value != null && Date.now() - new Date(value).getTime() < 3 * 60 * 1000;
+}
+
 function durationSince(value: string) {
   const minutes = Math.max(0, Math.floor((Date.now() - new Date(value).getTime()) / 60000));
   if (minutes < 1) return "Just now";
@@ -357,7 +361,7 @@ export default function App() {
           return <article className="device-card" key={device.id}>
             <div className="device-card-top"><div className="device-icon">▣</div><span className={device.is_online ? "status online" : "status offline"}><i />{device.is_online ? "Online" : "Offline"}</span></div>
             <h3>{device.device_name}</h3><p className="muted small-text">Android device</p>
-            <div className="device-stats"><div><span>Sharing</span><strong>{device.sharing_enabled ? "On" : "Paused"}</strong></div><div><span>Battery</span><strong>{device.battery_percent == null ? "—" : `${device.battery_percent}%`}{device.battery_charging ? " ⚡" : ""}</strong></div><div><span>Location permission</span><strong>{device.location_permission}</strong></div><div><span>GPS services</span><strong>{device.location_services_enabled == null ? "Unknown" : device.location_services_enabled ? "On" : "Off"}</strong></div></div>
+            <div className="device-stats"><div><span>Sharing</span><strong>{device.sharing_enabled ? (isLocationFresh(device.last_location_at) ? "On" : "No recent update") : "Paused"}</strong></div><div><span>Battery</span><strong>{device.battery_percent == null ? "—" : `${device.battery_percent}%`}{device.battery_charging ? " ⚡" : ""}</strong></div><div><span>Location permission</span><strong>{device.location_permission}</strong></div><div><span>GPS services</span><strong>{device.location_services_enabled == null ? "Unknown" : device.location_services_enabled ? "On" : "Off"}</strong></div></div>
             <div className="device-footer"><span>Last seen</span><strong>{formatDate(device.last_seen_at)}</strong></div>
             <div className="device-footer"><span>Last location</span><strong>{formatDate(device.last_location_at)}</strong></div>
             {latest && <div className="activity-preview"><span>Latest shared app event</span><strong>{latest.app_label || latest.package_name}</strong><small>{latest.event_type === "foreground" ? "Opened" : "Left app"} · {durationSince(latest.event_at)}</small></div>}
