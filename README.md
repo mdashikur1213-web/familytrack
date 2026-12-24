@@ -14,21 +14,22 @@ Consent-based Android family safety app with a responsive web dashboard.
 - [x] Dashboard latest-location map using OpenStreetMap embed (end-to-end verification pending).
 - [x] Manual app-usage and screen on/off event sync gated by owner consent and Android Usage Access.
 - [x] Owner-confirmed SOS alert with family dashboard display.
-- [x] Owner-triggered battery, charging, location-permission, GPS and network status sync through a consent-gated RPC.
+- [x] Owner-triggered battery, charging, location-permission, GPS and network status sync through the consent-validated Edge Function.
+- [x] AES-GCM encrypted device identity and consent storage backed by Android Keystore; legacy plaintext preferences are migrated and removed.
 - [x] Admin safe-zone configuration and owner-side entry/exit detection during active, consented location sharing.
-- [x] Owner-initiated consent revocation endpoint and Android control; revocation pauses location sharing and requires a new invitation to pair again.
-- [ ] SOS delivery, safe-zone event processing, screen on/off capture and app-usage duration summaries.
+- [x] Owner-initiated consent revocation endpoint and Android control; revocation pauses location sharing, marks the device revoked and requires a new invitation to pair again.
+- [ ] External SOS notifications (beyond the dashboard), automatic periodic device-status sync and release signing.
 - [ ] Physical-device, authenticated end-to-end and production deployment verification.
 
 ## Web dashboard
 
-The repository includes a Vite + React + TypeScript dashboard. Copy `.env.example` to `.env`, then run `npm install` and `npm run dev`. The dashboard supports email signup, login, password reset, family creation, device status, one-time pairing codes, consented app-usage events and a latest-location map. Location appears only after the device owner starts sharing from Android. No browser or Android client contains a service-role key.
+The repository includes a Vite + React + TypeScript dashboard. Copy `.env.example` to `.env`, then run `npm install` and `npm run dev`. The dashboard supports email signup, login, password reset, family creation, device status, one-time pairing codes, consented app-usage and screen events, SOS alerts, safe-zone configuration and a latest-location map. Location appears only after the device owner starts sharing from Android. No browser or Android client contains a service-role key.
 
 The frontend builds in GitHub Actions. Real Auth account testing and production deployment are still required. Configure Supabase Auth email confirmation and redirect URLs before launch. For Vercel, import this repository, set the root directory to `/`, framework preset to Vite, build command to `npm run build`, output directory to `dist`, and add `VITE_SUPABASE_URL` plus `VITE_SUPABASE_PUBLISHABLE_KEY` as environment variables. `vercel.json` provides SPA routing and baseline security headers.
 
 ## Android app
 
-The native Kotlin + Jetpack Compose app is under `app/`. It supports email Auth, owner-reviewed consent, one-time pairing, manually triggered app-usage and screen-event sync, and owner-started location sharing through a visible Android foreground service. The service uses a persistent notification with a Stop action and does not request background location permission. Pairing never starts tracking automatically. See [Android setup](docs/android-app.md).
+The native Kotlin + Jetpack Compose app is under `app/`. It supports email Auth, owner-reviewed consent, one-time pairing, manually triggered app-usage and screen-event sync, and owner-started location sharing through a visible Android foreground service. The service uses a persistent notification with a Stop action and does not request background location permission. Device identity and consent are encrypted with Android Keystore. Pairing never starts tracking automatically. See [Android setup](docs/android-app.md).
 
 ## Supabase
 
@@ -73,7 +74,7 @@ The device owner must sign in, review the consent categories and explicitly conf
 }
 ```
 
-The server atomically consumes the code, creates the device, adds the user as a family member and records the selected consent categories. A code cannot be reused or redeemed after expiry.
+The server atomically consumes the code, creates the device, adds the user as a family member and records the selected consent categories. A code cannot be reused or redeemed after expiry. Family admins can create at most five invitations per 15 minutes.
 
 Consent categories supported by this API: `location`, `location_history`, `app_usage`, `screen_events`, `device_status`, `alerts`, `safe_zones`.
 
@@ -81,7 +82,7 @@ Consent categories supported by this API: `location`, `location_history`, `app_u
 
 Location sharing must remain visible on the Android device through an ongoing notification. The device owner can pause location sharing or revoke all consent from the Android app. App-usage collection requires the Android Usage Access permission, and screen-event collection must be separately disclosed. No private messages, notification contents, passwords, keystrokes or screen contents are collected.
 
-See [architecture](docs/architecture.md) and [privacy/security](docs/privacy-security.md).
+All 15 live Supabase migrations are source-controlled under `supabase/migrations/` with filenames matching remote migration history. See [architecture](docs/architecture.md), [Android setup](docs/android-app.md) and [privacy/security](docs/privacy-security.md).
 
 
 ## CI
