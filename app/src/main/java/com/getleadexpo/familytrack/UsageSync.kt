@@ -42,7 +42,7 @@ object UsageSync {
             }
 
             val prefs = context.getSharedPreferences("familytrack_device", Context.MODE_PRIVATE)
-            val consent = prefs.getStringSet("consent_categories", emptySet()).orEmpty()
+            val consent = SecureDeviceStorage.getStringSet(context, "consent_categories")
             val collectAppUsage = "app_usage" in consent
             val collectScreenEvents = "screen_events" in consent
             require(collectAppUsage || collectScreenEvents) {
