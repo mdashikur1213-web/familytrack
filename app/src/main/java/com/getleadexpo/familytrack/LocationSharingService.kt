@@ -73,6 +73,7 @@ class LocationSharingService : Service() {
         }
 
         startAsForeground()
+        isRunning = true
         serviceScope.launch {
             try {
                 FamilyTrackSupabase.setLocationSharing(deviceId!!, true)
@@ -211,6 +212,9 @@ class LocationSharingService : Service() {
     override fun onDestroy() {
         locationListener?.let { runCatching { locationManager.removeUpdates(it) } }
         locationListener = null
+        isRunning = false
+        getSharedPreferences("familytrack_device", MODE_PRIVATE)
+            .edit().putBoolean("location_sharing_active", false).apply()
         serviceScope.cancel()
         super.onDestroy()
     }
@@ -218,6 +222,9 @@ class LocationSharingService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     companion object {
+        @Volatile var isRunning: Boolean = false
+            private set
+
         const val ACTION_START = "com.getleadexpo.familytrack.action.START_LOCATION"
         const val ACTION_STOP = "com.getleadexpo.familytrack.action.STOP_LOCATION"
         private const val CHANNEL_ID = "familytrack_location"
