@@ -1,0 +1,228 @@
+package com.getleadexpo.familytrack
+
+import android.Manifest
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.pm.ServiceInfo
+import android.location.Location
+import android.location.LocationListener
+import android.location.LocationManager
+import android.os.Build
+import android.os.IBinder
+import android.os.Looper
+import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
+import io.github.jan.supabase.postgrest.from
+import java.time.Instant
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.serialization.Serializable
+
+@Serializable
+private data class LocationRecord(
+    val family_id: String,
+    val device_id: String,
+    val recorded_at: String,
+    val latitude: Double,
+    val longitude: Double,
+    val accuracy_m: Double? = null,
+    val altitude_m: Double? = null,
+    val speed_mps: Double? = null,
+    val heading_deg: Double? = null,
+)
+
+class LocationSharingService : Service() {
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private lateinit var locationManager: LocationManager
+    private var locationListener: LocationListener? = null
+    private var deviceId: String? = null
+    private var familyId: String? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        locationManager = getSystemService(Context.LOCATION_SERVICE) as LocationManager
+        createNotificationChannel()
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_STOP) {
+            stopSharing()
+            return START_NOT_STICKY
+        }
+        if (intent?.action != ACTION_START) return START_NOT_STICKY
+
+        val prefs = getSharedPreferences("familytrack_device", Context.MODE_PRIVATE)
+        deviceId = prefs.getString("device_id", null)
+        familyId = prefs.getString("family_id", null)
+        val consent = prefs.getStringSet("consent_categories", emptySet()).orEmpty()
+        if (deviceId.isNullOrBlank() || familyId.isNullOrBlank() ||
+            ("location" !in consent && "location_history" !in consent) ||
+            !hasLocationPermission()
+        ) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
+
+        startAsForeground()
+        serviceScope.launch {
+            try {
+                FamilyTrackSupabase.setLocationSharing(deviceId!!, true)
+                startLocationUpdates()
+            } catch (_: Exception) {
+                FamilyTrackSupabase.setLocationSharing(deviceId!!, false)
+                stopSelf()
+            }
+        }
+        return START_NOT_STICKY
+    }
+
+    private fun startAsForeground() {
+        val notification = buildNotification()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            startForeground(
+                NOTIFICATION_ID,
+                notification,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
+            )
+        } else {
+            startForeground(NOTIFICATION_ID, notification)
+        }
+    }
+
+    private fun startLocationUpdates() {
+        val fine = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) ==
+            PackageManager.PERMISSION_GRANTED
+        val provider = if (fine) LocationManager.GPS_PROVIDER else LocationManager.NETWORK_PROVIDER
+        if (!locationManager.isProviderEnabled(provider)) {
+            throw IllegalStateException("Location services are off. Turn on GPS/location and start sharing again.")
+        }
+
+        val listener = object : LocationListener {
+            override fun onLocationChanged(location: Location) {
+                uploadLocation(location)
+            }
+            @Deprecated("Deprecated by Android")
+            override fun onStatusChanged(provider: String?, status: Int, extras: android.os.Bundle?) = Unit
+            override fun onProviderEnabled(provider: String) = Unit
+            override fun onProviderDisabled(provider: String) = Unit
+        }
+        locationListener = listener
+        locationManager.requestLocationUpdates(
+            provider,
+            UPDATE_INTERVAL_MS,
+            MIN_DISTANCE_METERS,
+            listener,
+            Looper.getMainLooper()
+        )
+        locationManager.getLastKnownLocation(provider)?.let(::uploadLocation)
+    }
+
+    private fun uploadLocation(location: Location) {
+        val currentDeviceId = deviceId ?: return
+        val currentFamilyId = familyId ?: return
+        serviceScope.launch {
+            try {
+                FamilyTrackSupabase.client.from("locations").insert(
+                    LocationRecord(
+                        family_id = currentFamilyId,
+                        device_id = currentDeviceId,
+                        recorded_at = Instant.ofEpochMilli(location.time).toString(),
+                        latitude = location.latitude,
+                        longitude = location.longitude,
+                        accuracy_m = if (location.hasAccuracy()) location.accuracy.toDouble() else null,
+                        altitude_m = if (location.hasAltitude()) location.altitude else null,
+                        speed_mps = if (location.hasSpeed()) location.speed.toDouble() else null,
+                        heading_deg = if (location.hasBearing()) location.bearing.toDouble() else null,
+                    )
+                )
+            } catch (_: Exception) {
+                // Keep the visible service running; a later location can retry.
+            }
+        }
+    }
+
+    private fun stopSharing() {
+        locationListener?.let { runCatching { locationManager.removeUpdates(it) } }
+        locationListener = null
+        val id = deviceId ?: getSharedPreferences("familytrack_device", MODE_PRIVATE)
+            .getString("device_id", null)
+        if (!id.isNullOrBlank()) {
+            serviceScope.launch {
+                runCatching { FamilyTrackSupabase.setLocationSharing(id, false) }
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelf()
+            }
+        } else {
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
+        }
+    }
+
+    private fun hasLocationPermission(): Boolean {
+        val fine = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) ==
+            PackageManager.PERMISSION_GRANTED
+        val coarse = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) ==
+            PackageManager.PERMISSION_GRANTED
+        return fine || coarse
+    }
+
+    private fun buildNotification(): Notification {
+        val openApp = PendingIntent.getActivity(
+            this, 10, Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val stopIntent = PendingIntent.getService(
+            this, 11, Intent(this, LocationSharingService::class.java).setAction(ACTION_STOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        return NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_menu_mylocation)
+            .setContentTitle("FamilyTrack location sharing is on")
+            .setContentText("Your device is sharing its location with your family. Tap Stop to pause.")
+            .setContentIntent(openApp)
+            .setOngoing(true)
+            .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            .addAction(android.R.drawable.ic_media_pause, "Stop sharing", stopIntent)
+            .build()
+    }
+
+    private fun createNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(
+                CHANNEL_ID,
+                "Location sharing",
+                NotificationManager.IMPORTANCE_LOW
+            ).apply {
+                description = "Visible status while this device shares its location"
+            }
+            getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+        }
+    }
+
+    override fun onDestroy() {
+        locationListener?.let { runCatching { locationManager.removeUpdates(it) } }
+        locationListener = null
+        serviceScope.cancel()
+        super.onDestroy()
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    companion object {
+        const val ACTION_START = "com.getleadexpo.familytrack.action.START_LOCATION"
+        const val ACTION_STOP = "com.getleadexpo.familytrack.action.STOP_LOCATION"
+        private const val CHANNEL_ID = "familytrack_location"
+        private const val NOTIFICATION_ID = 4102
+        private const val UPDATE_INTERVAL_MS = 60_000L
+        private const val MIN_DISTANCE_METERS = 25f
+    }
+}
