@@ -79,6 +79,9 @@ class LocationSharingService : Service() {
             return START_NOT_STICKY
         }
         if (intent?.action != ACTION_START) return START_NOT_STICKY
+        // Android may deliver another start request while the service is already active.
+        // Do not register duplicate location listeners or start a second upload loop.
+        if (locationListener != null) return START_NOT_STICKY
 
         deviceId = SecureDeviceStorage.getString(this, "device_id")
         familyId = SecureDeviceStorage.getString(this, "family_id")
@@ -174,6 +177,8 @@ class LocationSharingService : Service() {
 
     private fun refreshSafeZonesIfNeeded() {
         if (System.currentTimeMillis() - lastSafeZoneRefreshAt < SAFE_ZONE_REFRESH_MS) return
+        // Throttle failed refreshes too, so an offline device does not query on every GPS fix.
+        lastSafeZoneRefreshAt = System.currentTimeMillis()
         serviceScope.launch {
             runCatching { refreshSafeZones() }
         }
