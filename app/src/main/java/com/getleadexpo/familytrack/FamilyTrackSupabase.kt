@@ -7,14 +7,20 @@ import io.github.jan.supabase.functions.Functions
 import io.github.jan.supabase.functions.functions
 import io.github.jan.supabase.functions.invoke
 import io.github.jan.supabase.postgrest.Postgrest
+import io.github.jan.supabase.postgrest.postgrest
+import io.github.jan.supabase.postgrest.rpc
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.Json
+
+@Serializable
+data class DeviceSharingParams(val p_device_id: String, val p_enabled: Boolean)
 
 data class PairingResult(
     val deviceId: String,
@@ -37,7 +43,7 @@ object FamilyTrackSupabase {
         }
     }
 
-    suspend fun redeemPairing(code: String, deviceName: String, categories: List<String>): PairingResult {
+    suspend fun setLocationSharing(deviceId: String, enabled: Boolean) {\n        client.postgrest.rpc(\n            function = "set_device_sharing_state",\n            parameters = DeviceSharingParams(p_device_id = deviceId, p_enabled = enabled)\n        )\n    }\n\n    suspend fun redeemPairing(code: String, deviceName: String, categories: List<String>): PairingResult {
         require(isConfigured) { "Supabase is not configured. Add project URL and publishable key to local.properties." }
         require(code.filter { it.isLetterOrDigit() }.length == 12) { "Enter the 12-character pairing code." }
         require(deviceName.isNotBlank() && deviceName.length <= 120) { "Enter a valid device name." }
