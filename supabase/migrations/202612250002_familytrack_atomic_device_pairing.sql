@@ -96,7 +96,7 @@ $$;
 
 revoke all on function public.redeem_pairing_code(text, uuid, text, text[], text)
   from public, anon, authenticated;
-grant execute on function public.redeem_pairing_code(text, uuid, text[], text, text)
+grant execute on function public.redeem_pairing_code(text, uuid, text, text[], text)
   to service_role;
 
 create index if not exists pairing_codes_expiry_idx
