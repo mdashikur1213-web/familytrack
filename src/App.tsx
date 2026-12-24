@@ -594,6 +594,7 @@ export default function App() {
               <small>{point.accuracy_m == null ? "Accuracy unavailable" : `±${Math.round(point.accuracy_m)} m accuracy`}</small>
             </div>
           ))}</div>
+          <PageControls page={locationPage} setPage={setLocationPage} total={locations.length} />
         </div>}
       </section>
 
@@ -657,6 +658,7 @@ export default function App() {
               </div>
             ))}
           </div>
+          <PageControls page={alertPage} setPage={setAlertPage} total={alerts.length} />
         )}
       </section>
 
