@@ -546,6 +546,7 @@ export default function App() {
         {devices.length === 0 ? <p className="muted small-text">Pair a device to see its live status.</p> : <div className="overview-grid">{devices.map((device) => {
           const latestApp = latestByDevice.get(device.id);
           const lastScreen = screenEvents.find((event) => event.device_id === device.id);
+          const latestSos = alerts.find((alert) => alert.device_id === device.id && alert.alert_type === "sos");
           const screenState = lastScreen ? (lastScreen.event_type === "screen_on" ? "ON" : "OFF") : "Unknown";
           const fresh = isLocationFresh(device.last_location_at);
           return <article className="overview-card" key={device.id}>
@@ -557,6 +558,7 @@ export default function App() {
               <div><span>Battery</span><strong>{device.battery_percent == null ? "—" : `${device.battery_percent}%`}</strong></div>
               <div><span>GPS</span><strong>{device.location_services_enabled == null ? "Unknown" : device.location_services_enabled ? "ON" : "OFF"}</strong></div>
               <div><span>Last location</span><strong>{device.last_location_at ? durationSince(device.last_location_at) : "Not reported"}</strong></div>
+              <div><span>Urgent SOS</span><strong className={latestSos ? "metric-good" : "metric-muted"}>{latestSos ? durationSince(latestSos.created_at) : "None"}</strong></div>
             </div>
           </article>;
         })}</div>}
