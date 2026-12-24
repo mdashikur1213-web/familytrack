@@ -80,6 +80,13 @@ function isLocationFresh(value: string | null) {
   return value != null && Date.now() - new Date(value).getTime() < 3 * 60 * 1000;
 }
 
+function formatDuration(milliseconds: number) {
+  const totalMinutes = Math.max(0, Math.floor(milliseconds / 60000));
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+  return hours > 0 ? `${hours}h ${minutes}m` : `${minutes}m`;
+}
+
 function durationSince(value: string) {
   const minutes = Math.max(0, Math.floor((Date.now() - new Date(value).getTime()) / 60000));
   if (minutes < 1) return "Just now";
@@ -151,7 +158,7 @@ export default function App() {
         .select("id, device_id, app_label, package_name, event_type, event_at")
         .eq("family_id", id)
         .order("event_at", { ascending: false })
-        .limit(30),
+        .limit(500),
       supabase.from("locations")
         .select("id, device_id, recorded_at, latitude, longitude, accuracy_m")
         .eq("family_id", id)
@@ -246,6 +253,41 @@ export default function App() {
       if (!latest.has(event.device_id)) latest.set(event.device_id, event);
     }
     return latest;
+  }, [events]);
+
+  const usageSummary = useMemo(() => {
+    const sessions = new Map<string, { deviceId: string; packageName: string; appLabel: string; totalMs: number; startedAt: number | null }>();
+    const ordered = [...events].sort((a, b) => new Date(a.event_at).getTime() - new Date(b.event_at).getTime());
+    for (const event of ordered) {
+      const key = `${event.device_id}:${event.package_name}`;
+      const current = sessions.get(key) ?? {
+        deviceId: event.device_id,
+        packageName: event.package_name,
+        appLabel: event.app_label || event.package_name,
+        totalMs: 0,
+        startedAt: null,
+      };
+      const timestamp = new Date(event.event_at).getTime();
+      if (event.event_type === "foreground") {
+        if (current.startedAt != null && timestamp > current.startedAt) {
+          current.totalMs += timestamp - current.startedAt;
+        }
+        current.startedAt = timestamp;
+      } else if (current.startedAt != null) {
+        current.totalMs += Math.max(0, timestamp - current.startedAt);
+        current.startedAt = null;
+      }
+      sessions.set(key, current);
+    }
+    const now = Date.now();
+    return [...sessions.values()]
+      .map((item) => ({
+        ...item,
+        totalMs: item.totalMs + (item.startedAt == null ? 0 : Math.max(0, now - item.startedAt)),
+      }))
+      .filter((item) => item.totalMs > 0)
+      .sort((a, b) => b.totalMs - a.totalMs)
+      .slice(0, 8);
   }, [events]);
 
   const mapDevices = useMemo(
@@ -539,6 +581,7 @@ export default function App() {
           <p className="helper-text">The administrator cannot grant these permissions on the owner's behalf.</p>
         </article>
         <article className="panel"><p className="eyebrow">SCREEN ACTIVITY</p><h3>Screen on/off history</h3>{screenEvents.length === 0 ? <p className="muted small-text">No screen events have been shared yet. This requires the device owner to grant Screen Events consent and Android Usage Access.</p> : <div className="event-list">{screenEvents.slice(0, 10).map((event) => <div className="event-row" key={event.id}><div><strong>{devices.find((device) => device.id === event.device_id)?.device_name ?? "Device"}</strong><small>{event.event_type === "screen_on" ? "Screen turned on" : "Screen turned off"}</small></div><time>{formatDate(event.event_at)}</time></div>)}</div>}</article>
+        <article className="panel"><p className="eyebrow">APP TIME ESTIMATE</p><h3>Observed foreground time</h3><p className="muted small-text">Estimated from the consented foreground/background events currently synced to the dashboard. It may be incomplete if a sync or app transition was missed.</p>{usageSummary.length === 0 ? <p className="muted small-text">No complete app sessions are available yet.</p> : <div className="event-list">{usageSummary.map((item) => <div className="event-row" key={`${item.deviceId}:${item.packageName}`}><div><strong>{item.appLabel}</strong><small>{devices.find((device) => device.id === item.deviceId)?.device_name ?? "Device"}</small></div><time>{formatDuration(item.totalMs)}</time></div>)}</div>}</article>
         <article className="panel"><p className="eyebrow">APP ACTIVITY</p><h3>Shared app usage</h3>{events.length === 0 ? <p className="muted small-text">No app-usage events have been shared yet. App usage remains optional and requires the device owner to enable Usage Access.</p> : <div className="event-list">{events.slice(0, 8).map((event) => <div className="event-row" key={event.id}><div><strong>{event.app_label || event.package_name}</strong><small>{event.event_type === "foreground" ? "App opened" : "App left foreground"}</small></div><time>{formatDate(event.event_at)}</time></div>)}</div>}</article>
       </section>
     </>}
