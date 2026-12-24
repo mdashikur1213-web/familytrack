@@ -82,9 +82,16 @@ private fun FamilyTrackApp() {
     }
 
     LaunchedEffect(Unit) {
-        signedIn = runCatching {
-            FamilyTrackSupabase.client.auth.currentSessionOrNull() != null
-        }.getOrDefault(false)
+        val session = runCatching {
+            FamilyTrackSupabase.client.auth.currentSessionOrNull()
+        }.getOrNull()
+        signedIn = session != null
+        val prefs = context.getSharedPreferences("familytrack_device", Context.MODE_PRIVATE)
+        val savedOwnerId = prefs.getString("owner_user_id", null)
+        val savedDeviceId = prefs.getString("device_id", null)
+        paired = session?.user?.id != null &&
+            session.user.id == savedOwnerId &&
+            !savedDeviceId.isNullOrBlank()
     }
 
     Column(
@@ -180,9 +187,18 @@ private fun FamilyTrackApp() {
                             if (screenEvents) add("screen_events")
                             if (appUsage) add("app_usage")
                         }
-                        FamilyTrackSupabase.redeemPairing(code, deviceName, categories)
+                        val result = FamilyTrackSupabase.redeemPairing(code, deviceName, categories)
+                        val ownerId = FamilyTrackSupabase.client.auth.currentSessionOrNull()?.user?.id
+                            ?: error("Your sign-in session expired. Sign in and try again.")
+                        context.getSharedPreferences("familytrack_device", Context.MODE_PRIVATE)
+                            .edit()
+                            .putString("owner_user_id", ownerId)
+                            .putString("device_id", result.deviceId)
+                            .putString("family_id", result.familyId)
+                            .putStringSet("consent_categories", categories.toSet())
+                            .apply()
                         paired = true
-                        message = "Phone paired. Sharing has not started. Location collection requires a separate visible start action and Android location permission."
+                        message = "Phone paired. Sharing has not started. Your pairing is saved on this phone. Location collection requires a separate visible start action and Android location permission."
                     }
                 }
             ) { Text(if (busy) "Connecting…" else "Accept consent and pair") }
@@ -198,7 +214,7 @@ private fun FamilyTrackApp() {
             Text("You will be able to pause or revoke sharing in the completed sharing controls.")
             Button(onClick = {
                 launchTask {
-                    FamilyTrackSupabase.client.gotrue.signOut()
+                    FamilyTrackSupabase.client.auth.signOut()
                     signedIn = false
                     paired = false
                 }
