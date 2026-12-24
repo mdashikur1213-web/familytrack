@@ -33,6 +33,14 @@ type LocationPoint = {
   longitude: number;
   accuracy_m: number | null;
 };
+type SafetyAlert = {
+  id: string;
+  device_id: string | null;
+  alert_type: string;
+  message: string | null;
+  created_at: string;
+  read_at: string | null;
+};
 
 const consentLabels = [
   ["location", "Live location"],
@@ -80,7 +88,7 @@ export default function App() {
   const [familyName, setFamilyName] = useState("");
   const [devices, setDevices] = useState<Device[]>([]);
   const [events, setEvents] = useState<UsageEvent[]>([]);
-  const [locations, setLocations] = useState<LocationPoint[]>([]);
+  const [locations, setLocations] = useState<LocationPoint[]>([]);\n  const [alerts, setAlerts] = useState<SafetyAlert[]>([]);
   const [mapDeviceId, setMapDeviceId] = useState("");
   const [pairingCode, setPairingCode] = useState("");
   const [pairingExpiry, setPairingExpiry] = useState("");
@@ -110,7 +118,7 @@ export default function App() {
   }, []);
 
   const loadFamilyData = useCallback(async (id: string) => {
-    const [deviceResult, eventResult, locationResult] = await Promise.all([
+    const [deviceResult, eventResult, locationResult, alertResult] = await Promise.all([
       supabase.from("devices")
         .select("id, device_name, is_online, sharing_enabled, location_permission, location_services_enabled, connectivity_state, battery_percent, battery_charging, last_seen_at, last_location_at")
         .eq("family_id", id)
@@ -126,10 +134,17 @@ export default function App() {
         .eq("family_id", id)
         .order("recorded_at", { ascending: false })
         .limit(250),
+      supabase.from("alerts")
+        .select("id, device_id, alert_type, message, created_at, read_at")
+        .eq("family_id", id)
+        .order("created_at", { ascending: false })
+        .limit(30),
     ]);
     if (deviceResult.error) throw deviceResult.error;
     if (eventResult.error) throw eventResult.error;
     if (locationResult.error) throw locationResult.error;
+    if (alertResult.error) throw alertResult.error;
+    setAlerts((alertResult.data ?? []) as SafetyAlert[]);
     setDevices((deviceResult.data ?? []) as Device[]);
     setEvents((eventResult.data ?? []) as UsageEvent[]);
     setLocations((locationResult.data ?? []) as LocationPoint[]);
@@ -147,6 +162,7 @@ export default function App() {
       setDevices([]);
       setEvents([]);
       setLocations([]);
+      setAlerts([]);
       return;
     }
     loadFamilies().catch((reason) => setError(readableError(reason)));
@@ -156,6 +172,8 @@ export default function App() {
     if (!familyId) {
       setDevices([]);
       setEvents([]);
+      setLocations([]);
+      setAlerts([]);
       return;
     }
     loadFamilyData(familyId).catch((reason) => setError(readableError(reason)));
@@ -167,6 +185,9 @@ export default function App() {
         loadFamilyData(familyId).catch((reason) => setError(readableError(reason)));
       })
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "locations", filter: `family_id=eq.${familyId}` }, () => {
+        loadFamilyData(familyId).catch((reason) => setError(readableError(reason)));
+      })
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "alerts", filter: `family_id=eq.${familyId}` }, () => {
         loadFamilyData(familyId).catch((reason) => setError(readableError(reason)));
       })
       .subscribe();
@@ -377,6 +398,24 @@ export default function App() {
             {latest && <div className="activity-preview"><span>Latest shared app event</span><strong>{latest.app_label || latest.package_name}</strong><small>{latest.event_type === "foreground" ? "Opened" : "Left app"} · {durationSince(latest.event_at)}</small></div>}
           </article>;
         })}</section>}
+
+      <section className="panel alert-panel">
+        <p className="eyebrow">SAFETY ALERTS</p>
+        <h3>Family alerts</h3>
+        {alerts.length === 0 ? <p className="muted small-text">No safety alerts have been shared yet. SOS alerts appear here when a paired device owner sends one.</p> : (
+          <div className="event-list">
+            {alerts.slice(0, 12).map((alert) => (
+              <div className="event-row" key={alert.id}>
+                <div>
+                  <strong>{alert.alert_type === "sos" ? "SOS emergency alert" : alert.alert_type.replaceAll("_", " ")}</strong>
+                  <small>{devices.find((device) => device.id === alert.device_id)?.device_name ?? "Family device"} · {alert.message ?? "No additional message"}</small>
+                </div>
+                <time>{formatDate(alert.created_at)}</time>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
 
       <section className="lower-grid">
         <article className="panel"><p className="eyebrow">PAIRING & CONSENT</p><h3>What the device owner chooses to share</h3><p className="muted small-text">These are the categories shown in the Android consent screen. The owner makes the final selection on their device.</p>
