@@ -9,7 +9,7 @@ Consent-based Android family safety app with a responsive web dashboard.
 - [x] Realtime publication for device status and telemetry.
 - [x] Authenticated, single-use device-pairing Edge Function deployed.
 - [x] Initial React + TypeScript dashboard, email signup/login/password reset, family creation, device list and pairing-code UI (build/runtime test pending).
-- [ ] Android app onboarding, consent screen and pairing UI.
+- [x] Initial Kotlin + Jetpack Compose Android scaffold with email Auth, consent choices, Usage Access settings handoff and one-time pairing UI (compile/device test pending).
 - [ ] Live location service and web dashboard.
 - [ ] SOS, safe zones and optional app-usage summaries.
 
@@ -18,6 +18,10 @@ Consent-based Android family safety app with a responsive web dashboard.
 The repository now includes a Vite + React + TypeScript dashboard. Copy `.env.example` to `.env`, then run `npm install` and `npm run dev`. The dashboard supports email signup, login, password reset, family creation, device status, and creating a one-time pairing code through the authenticated Edge Function. App-usage events are shown only when the device owner has opted in and shared them. No browser or Android client contains a service-role key.
 
 The frontend has not yet been built or tested against a real Auth account in this environment. Configure Supabase Auth email confirmation and test signup/login before deploying.
+
+## Android app
+
+The native Android starter project is under `app/`. It uses Kotlin, Jetpack Compose and Supabase Kotlin SDK. See [Android setup](docs/android-app.md) for the local `local.properties` configuration and device testing steps. Pairing records the device owner's selected consent categories but does not start location or usage monitoring automatically.
 
 ## Supabase
 
