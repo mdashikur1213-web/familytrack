@@ -70,7 +70,23 @@ object FamilyTrackSupabase {
     }
 
     suspend fun updateDeviceStatus(params: DeviceStatusParams) {
-        client.postgrest.rpc("update_device_status", params)
+        val response = client.functions.invoke(
+            function = "device-pairing",
+            body = buildJsonObject {
+                put("action", "status")
+                put("device_id", params.p_device_id)
+                put("battery_percent", params.p_battery_percent?.let(::JsonPrimitive) ?: JsonNull)
+                put("battery_charging", params.p_battery_charging?.let(::JsonPrimitive) ?: JsonNull)
+                put("location_permission", params.p_location_permission)
+                put("location_services_enabled", params.p_location_services_enabled)
+                put("connectivity_state", params.p_connectivity_state)
+            }
+        )
+        val payload = runCatching { Json.parseToJsonElement(response.decodeToString()).jsonObject }
+            .getOrElse { throw IllegalStateException("The device status service returned an unreadable response.") }
+        require(payload["status_updated"]?.jsonPrimitive?.contentOrNull == "true") {
+            payload["error"]?.jsonPrimitive?.contentOrNull ?: "Device status sync failed."
+        }
     }
 
     suspend fun sendSos(deviceId: String, familyId: String) {
