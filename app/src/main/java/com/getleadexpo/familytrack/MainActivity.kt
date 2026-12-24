@@ -51,6 +51,7 @@ import kotlinx.coroutines.launch
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        SecureDeviceStorage.migrateLegacy(this)
         setContent { MaterialTheme { Surface(Modifier.fillMaxSize()) { FamilyTrackApp() } } }
     }
 }
@@ -120,9 +121,8 @@ private fun FamilyTrackApp() {
             FamilyTrackSupabase.client.auth.currentSessionOrNull()
         }.getOrNull()
         signedIn = session != null
-        val prefs = context.getSharedPreferences("familytrack_device", Context.MODE_PRIVATE)
-        val savedOwnerId = prefs.getString("owner_user_id", null)
-        val savedDeviceId = prefs.getString("device_id", null)
+        val savedOwnerId = SecureDeviceStorage.getString(context, "owner_user_id")
+        val savedDeviceId = SecureDeviceStorage.getString(context, "device_id")
         paired = session?.user?.id != null &&
             session.user.id == savedOwnerId &&
             !savedDeviceId.isNullOrBlank()
@@ -254,8 +254,7 @@ private fun FamilyTrackApp() {
             Text("This phone is paired", style = MaterialTheme.typography.titleLarge)
             Text("Consent was recorded. Location sharing stays off until the device owner starts it.")
 
-            val savedCategories = context.getSharedPreferences("familytrack_device", Context.MODE_PRIVATE)
-                .getStringSet("consent_categories", emptySet()).orEmpty()
+            val savedCategories = SecureDeviceStorage.getStringSet(context, "consent_categories")
             if ("device_status" in savedCategories) {
                 Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -295,7 +294,7 @@ private fun FamilyTrackApp() {
                                         capabilities?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) == true &&
                                         capabilities.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)
                                     ) "online" else "offline"
-                                    val deviceId = prefs.getString("device_id", null)
+                                    val deviceId = SecureDeviceStorage.getString(context, "device_id")
                                         ?: error("Paired device ID is missing.")
                                     FamilyTrackSupabase.updateDeviceStatus(
                                         DeviceStatusParams(
@@ -423,13 +422,9 @@ private fun FamilyTrackApp() {
                             ?: error("Paired device ID is missing. Sign in again.")
                         FamilyTrackSupabase.revokeConsent(deviceId)
                         context.stopService(Intent(context, LocationSharingService::class.java))
-                        prefs.edit()
-                            .remove("owner_user_id")
-                            .remove("device_id")
-                            .remove("family_id")
-                            .remove("consent_categories")
-                            .putBoolean("location_sharing_active", false)
-                            .apply()
+                        SecureDeviceStorage.clearPairing(context)
+                        context.getSharedPreferences("familytrack_device", Context.MODE_PRIVATE)
+                            .edit().putBoolean("location_sharing_active", false).apply()
                         paired = false
                         locationSharing = false
                         ownerConsent = false
