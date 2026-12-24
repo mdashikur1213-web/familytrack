@@ -103,7 +103,15 @@ export default function App() {
   const [familyName, setFamilyName] = useState("");
   const [devices, setDevices] = useState<Device[]>([]);
   const [events, setEvents] = useState<UsageEvent[]>([]);
-  const [locations, setLocations] = useState<LocationPoint[]>([]);\n  const [alerts, setAlerts] = useState<SafetyAlert[]>([]);\n  const [screenEvents, setScreenEvents] = useState<ScreenEvent[]>([]);\n  const [safeZones, setSafeZones] = useState<SafeZone[]>([]);\n  const [safeZoneName, setSafeZoneName] = useState("");\n  const [safeZoneDeviceId, setSafeZoneDeviceId] = useState("");\n  const [safeZoneLatitude, setSafeZoneLatitude] = useState("");\n  const [safeZoneLongitude, setSafeZoneLongitude] = useState("");\n  const [safeZoneRadius, setSafeZoneRadius] = useState("250");
+  const [locations, setLocations] = useState<LocationPoint[]>([]);
+  const [alerts, setAlerts] = useState<SafetyAlert[]>([]);
+  const [screenEvents, setScreenEvents] = useState<ScreenEvent[]>([]);
+  const [safeZones, setSafeZones] = useState<SafeZone[]>([]);
+  const [safeZoneName, setSafeZoneName] = useState("");
+  const [safeZoneDeviceId, setSafeZoneDeviceId] = useState("");
+  const [safeZoneLatitude, setSafeZoneLatitude] = useState("");
+  const [safeZoneLongitude, setSafeZoneLongitude] = useState("");
+  const [safeZoneRadius, setSafeZoneRadius] = useState("250");
   const [mapDeviceId, setMapDeviceId] = useState("");
   const [pairingCode, setPairingCode] = useState("");
   const [pairingExpiry, setPairingExpiry] = useState("");
