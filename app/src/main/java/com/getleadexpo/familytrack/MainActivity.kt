@@ -159,10 +159,9 @@ private fun FamilyTrackApp() {
                         }
                         signedIn = true
                         val ownerId = FamilyTrackSupabase.client.auth.currentSessionOrNull()?.user?.id
-                        val prefs = context.getSharedPreferences("familytrack_device", Context.MODE_PRIVATE)
                         paired = ownerId != null &&
-                            prefs.getString("owner_user_id", null) == ownerId &&
-                            !prefs.getString("device_id", null).isNullOrBlank()
+                            SecureDeviceStorage.getString(context, "owner_user_id") == ownerId &&
+                            !SecureDeviceStorage.getString(context, "device_id").isNullOrBlank()
                     }
                 }
             ) { Text(if (busy) "Please wait…" else "Sign in") }
@@ -232,13 +231,10 @@ private fun FamilyTrackApp() {
                         val result = FamilyTrackSupabase.redeemPairing(code, deviceName, categories)
                         val ownerId = FamilyTrackSupabase.client.auth.currentSessionOrNull()?.user?.id
                             ?: error("Your sign-in session expired. Sign in and try again.")
-                        context.getSharedPreferences("familytrack_device", Context.MODE_PRIVATE)
-                            .edit()
-                            .putString("owner_user_id", ownerId)
-                            .putString("device_id", result.deviceId)
-                            .putString("family_id", result.familyId)
-                            .putStringSet("consent_categories", categories.toSet())
-                            .apply()
+                        SecureDeviceStorage.putString(context, "owner_user_id", ownerId)
+                        SecureDeviceStorage.putString(context, "device_id", result.deviceId)
+                        SecureDeviceStorage.putString(context, "family_id", result.familyId)
+                        SecureDeviceStorage.putStringSet(context, "consent_categories", categories.toSet())
                         paired = true
                         message = "Phone paired. Sharing has not started. Your pairing is saved on this phone. Location collection requires a separate visible start action and Android location permission."
                     }
@@ -392,10 +388,9 @@ private fun FamilyTrackApp() {
                             modifier = Modifier.fillMaxWidth(),
                             onClick = {
                                 launchTask {
-                                    val prefs = context.getSharedPreferences("familytrack_device", Context.MODE_PRIVATE)
-                                    val deviceId = prefs.getString("device_id", null)
+                                    val deviceId = SecureDeviceStorage.getString(context, "device_id")
                                         ?: error("Paired device ID is missing. Sign out and sign in again.")
-                                    val familyId = prefs.getString("family_id", null)
+                                    val familyId = SecureDeviceStorage.getString(context, "family_id")
                                         ?: error("Family ID is missing. Sign out and sign in again.")
                                     val uploaded = UsageSync.syncRecentUsage(context, deviceId, familyId)
                                     message = if (uploaded == 0) {
@@ -417,8 +412,7 @@ private fun FamilyTrackApp() {
                 modifier = Modifier.fillMaxWidth(),
                 onClick = {
                     launchTask {
-                        val prefs = context.getSharedPreferences("familytrack_device", Context.MODE_PRIVATE)
-                        val deviceId = prefs.getString("device_id", null)
+                        val deviceId = SecureDeviceStorage.getString(context, "device_id")
                             ?: error("Paired device ID is missing. Sign in again.")
                         FamilyTrackSupabase.revokeConsent(deviceId)
                         context.stopService(Intent(context, LocationSharingService::class.java))
@@ -454,10 +448,9 @@ private fun FamilyTrackApp() {
                             TextButton(onClick = {
                                 showSosConfirmation = false
                                 launchTask {
-                                    val prefs = context.getSharedPreferences("familytrack_device", Context.MODE_PRIVATE)
-                                    val deviceId = prefs.getString("device_id", null)
+                                    val deviceId = SecureDeviceStorage.getString(context, "device_id")
                                         ?: error("Paired device ID is missing.")
-                                    val familyId = prefs.getString("family_id", null)
+                                    val familyId = SecureDeviceStorage.getString(context, "family_id")
                                         ?: error("Family ID is missing.")
                                     FamilyTrackSupabase.sendSos(deviceId, familyId)
                                     message = "SOS alert sent to your family dashboard."
@@ -476,13 +469,13 @@ private fun FamilyTrackApp() {
             Text("You can sign out at any time. Sharing controls remain owner-controlled.")
             Button(onClick = {
                 launchTask {
-                    val prefs = context.getSharedPreferences("familytrack_device", Context.MODE_PRIVATE)
-                    val deviceId = prefs.getString("device_id", null)
+                    val deviceId = SecureDeviceStorage.getString(context, "device_id")
                     if (locationSharing && !deviceId.isNullOrBlank()) {
                         runCatching { FamilyTrackSupabase.setLocationSharing(deviceId, false) }
                     }
                     context.stopService(Intent(context, LocationSharingService::class.java))
-                    prefs.edit().putBoolean("location_sharing_active", false).apply()
+                    context.getSharedPreferences("familytrack_device", Context.MODE_PRIVATE)
+                        .edit().putBoolean("location_sharing_active", false).apply()
                     FamilyTrackSupabase.client.auth.signOut()
                     signedIn = false
                     paired = false
