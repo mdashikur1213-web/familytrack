@@ -25,7 +25,7 @@ The native Android starter project is under `app/`. It uses Kotlin, Jetpack Comp
 
 ## Android app
 
-The native Android starter project is under `app/`. It uses Kotlin, Jetpack Compose and the Supabase Kotlin SDK. See [Android setup](docs/android-app.md) for local configuration and device testing. Pairing records the device owner's selected consent categories but does not start location or usage monitoring automatically.
+The native Android starter project is under `app/`. It uses Kotlin, Jetpack Compose and the Supabase Kotlin SDK. The consent form separates live location, location history, device status, screen on/off events, app usage, alerts and safe-zone events. See [Android setup](docs/android-app.md) for local configuration and device testing. Pairing records the device owner's selected consent categories but does not start location or usage monitoring automatically.
 
 ## Supabase
 
