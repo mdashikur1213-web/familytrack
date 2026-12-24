@@ -647,6 +647,7 @@ export default function App() {
         <p className="eyebrow">SAFETY ALERTS</p>
         <h3>Family alerts</h3>
         {alerts.length === 0 ? <p className="muted small-text">No safety alerts have been shared yet. SOS alerts appear here when a paired device owner sends one.</p> : (
+          <>
           <div className="event-list">
             {alerts.slice(alertPage * 5, alertPage * 5 + 5).map((alert) => (
               <div className="event-row" key={alert.id}>
@@ -659,6 +660,7 @@ export default function App() {
             ))}
           </div>
           <PageControls page={alertPage} setPage={setAlertPage} total={alerts.length} />
+          </>
         )}
       </section>
 
