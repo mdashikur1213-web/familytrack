@@ -9,7 +9,7 @@ The isolated Supabase project is provisioned and active:
 
 ## Database
 
-The live project currently has 16 migrations, and all 15 original/applied SQL migrations are now checked into `supabase/migrations/` using the exact remote version numbers:
+The live project currently has 17 migrations, and all 15 original/applied SQL migrations are now checked into `supabase/migrations/` using the exact remote version numbers:
 
 - 20261224211438 - familytrack_secure_foundation
 - 20261224211447 - familytrack_realtime_publication
@@ -43,3 +43,6 @@ The first four migrations were restored from the live `supabase_migrations.schem
 ## Client configuration
 
 Only the project URL and publishable key may be used in browser and Android clients. The publishable key is present in `.env.example`. Never commit a secret/service-role key, database password or other server credential.
+
+- 20261225001000 - familytrack_device_display_names
+- 20261225002000 - familytrack_device_rename_invoker_and_audit
