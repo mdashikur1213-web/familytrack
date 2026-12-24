@@ -256,6 +256,67 @@ private fun FamilyTrackApp() {
 
             val savedCategories = context.getSharedPreferences("familytrack_device", Context.MODE_PRIVATE)
                 .getStringSet("consent_categories", emptySet()).orEmpty()
+            if ("device_status" in savedCategories) {
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Device status", fontWeight = FontWeight.SemiBold)
+                        Text("Send battery, charging, location permission, GPS availability and network status to the family dashboard.")
+                        Button(
+                            enabled = !busy,
+                            modifier = Modifier.fillMaxWidth(),
+                            onClick = {
+                                launchTask {
+                                    val batteryManager = context.getSystemService(Context.BATTERY_SERVICE) as android.os.BatteryManager
+                                    val batteryPercent = batteryManager.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY)
+                                        .takeIf { it in 0..100 }
+                                    val batteryIntent = context.registerReceiver(
+                                        null,
+                                        android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED)
+                                    )
+                                    val batteryStatus = batteryIntent?.getIntExtra(android.os.BatteryManager.EXTRA_STATUS, -1) ?: -1
+                                    val charging = batteryStatus == android.os.BatteryManager.BATTERY_STATUS_CHARGING ||
+                                        batteryStatus == android.os.BatteryManager.BATTERY_STATUS_FULL
+                                    val fineGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                                    val coarseGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                                    val permissionState = when {
+                                        fineGranted -> "granted"
+                                        coarseGranted -> "limited"
+                                        else -> "denied"
+                                    }
+                                    val locationManager = context.getSystemService(Context.LOCATION_SERVICE) as android.location.LocationManager
+                                    val locationEnabled = runCatching {
+                                        locationManager.isProviderEnabled(android.location.LocationManager.GPS_PROVIDER) ||
+                                            locationManager.isProviderEnabled(android.location.LocationManager.NETWORK_PROVIDER)
+                                    }.getOrDefault(false)
+                                    val connectivityManager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+                                    val activeNetwork = connectivityManager.activeNetwork
+                                    val capabilities = activeNetwork?.let { connectivityManager.getNetworkCapabilities(it) }
+                                    val connectivity = if (
+                                        capabilities?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) == true &&
+                                        capabilities.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+                                    ) "online" else "offline"
+                                    val deviceId = prefs.getString("device_id", null)
+                                        ?: error("Paired device ID is missing.")
+                                    FamilyTrackSupabase.updateDeviceStatus(
+                                        DeviceStatusParams(
+                                            p_device_id = deviceId,
+                                            p_battery_percent = batteryPercent,
+                                            p_battery_charging = charging,
+                                            p_location_permission = permissionState,
+                                            p_location_services_enabled = locationEnabled,
+                                            p_connectivity_state = connectivity,
+                                        )
+                                    )
+                                    message = "Device status synced. The dashboard will refresh automatically."
+                                }
+                            }
+                        ) { Text("Sync device status") }
+                    }
+                }
+            } else {
+                Text("Device status sharing was not included in the consent you granted.")
+            }
+
             if ("location" in savedCategories || "location_history" in savedCategories) {
                 Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
