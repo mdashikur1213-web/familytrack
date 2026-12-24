@@ -10,6 +10,15 @@ import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.Json
+
+data class PairingResult(
+    val deviceId: String,
+    val familyId: String,
+)
 
 object FamilyTrackSupabase {
     val isConfigured: Boolean
@@ -26,7 +35,7 @@ object FamilyTrackSupabase {
         }
     }
 
-    suspend fun redeemPairing(code: String, deviceName: String, categories: List<String>) {
+    suspend fun redeemPairing(code: String, deviceName: String, categories: List<String>): PairingResult {
         require(isConfigured) { "Supabase is not configured. Add project URL and publishable key to local.properties." }
         require(code.filter { it.isLetterOrDigit() }.length == 12) { "Enter the 12-character pairing code." }
         require(deviceName.isNotBlank() && deviceName.length <= 120) { "Enter a valid device name." }
@@ -44,9 +53,15 @@ object FamilyTrackSupabase {
                 })
             }
         )
-        val responseText = response.decodeToString()
-        require(responseText.contains("\"paired\":true") || responseText.contains("\"paired\": true")) {
-            "Pairing failed. Check the code and sign-in status, then try again."
+        val payload = runCatching { Json.parseToJsonElement(response.decodeToString()).jsonObject }
+            .getOrElse { throw IllegalStateException("The pairing service returned an unreadable response.") }
+        val paired = payload["paired"]?.jsonPrimitive?.contentOrNull == "true"
+        val deviceId = payload["device_id"]?.jsonPrimitive?.contentOrNull
+        val familyId = payload["family_id"]?.jsonPrimitive?.contentOrNull
+        require(paired && !deviceId.isNullOrBlank() && !familyId.isNullOrBlank()) {
+            payload["error"]?.jsonPrimitive?.contentOrNull
+                ?: "Pairing failed. Check the code and sign-in status, then try again."
         }
+        return PairingResult(deviceId = deviceId, familyId = familyId)
     }
 }
