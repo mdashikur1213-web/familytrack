@@ -1,0 +1,222 @@
+package com.getleadexpo.familytrack
+
+import android.app.AppOpsManager
+import android.content.Context
+import android.content.Intent
+import android.os.Bundle
+import android.os.Process
+import android.provider.Settings
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContent { MaterialTheme { Surface(Modifier.fillMaxSize()) { FamilyTrackApp() } } }
+    }
+}
+
+@Composable
+private fun FamilyTrackApp() {
+    val context = LocalContext.current
+    var signedIn by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var email by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var code by remember { mutableStateOf("") }
+    var deviceName by remember { mutableStateOf("My Android phone") }
+    var message by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf("") }
+    var ownerConsent by remember { mutableStateOf(false) }
+    var location by remember { mutableStateOf(true) }
+    var locationHistory by remember { mutableStateOf(true) }
+    var deviceStatus by remember { mutableStateOf(true) }
+    var alerts by remember { mutableStateOf(true) }
+    var safeZones by remember { mutableStateOf(true) }
+    var appUsage by remember { mutableStateOf(false) }
+    var usageAccess by remember { mutableStateOf(hasUsageAccess(context)) }
+    var paired by remember { mutableStateOf(false) }
+
+    fun launchTask(task: suspend () -> Unit) {
+        busy = true
+        error = ""
+        message = ""
+        (context as? ComponentActivity)?.lifecycleScope?.launch {
+            try { task() } catch (e: Exception) {
+                error = e.message ?: "Something went wrong."
+            } finally { busy = false }
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        signedIn = runCatching {
+            FamilyTrackSupabase.client.gotrue.currentSessionOrNull() != null
+        }.getOrDefault(false)
+    }
+
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(22.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text("FamilyTrack", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+        Text("Family safety with clear consent and control.")
+        if (!FamilyTrackSupabase.isConfigured) {
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp)) {
+                    Text("Supabase setup required", fontWeight = FontWeight.Bold)
+                    Text("Add SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY to local.properties. Never add a service-role key.")
+                }
+            }
+        } else if (!signedIn) {
+            Text("Device owner account", style = MaterialTheme.typography.titleLarge)
+            OutlinedTextField(email, { email = it }, label = { Text("Email") }, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(password, { password = it }, label = { Text("Password") }, modifier = Modifier.fillMaxWidth())
+            Button(
+                enabled = !busy && email.isNotBlank() && password.length >= 8,
+                modifier = Modifier.fillMaxWidth(),
+                onClick = {
+                    launchTask {
+                        FamilyTrackSupabase.client.gotrue.loginWith(io.github.jan.supabase.auth.providers.Email) {
+                            this.email = email.trim()
+                            this.password = password
+                        }
+                        signedIn = true
+                    }
+                }
+            ) { Text(if (busy) "Please wait…" else "Sign in") }
+            OutlinedButton(
+                enabled = !busy && email.isNotBlank() && password.length >= 8,
+                modifier = Modifier.fillMaxWidth(),
+                onClick = {
+                    launchTask {
+                        FamilyTrackSupabase.client.gotrue.signUpWith(io.github.jan.supabase.auth.providers.Email) {
+                            this.email = email.trim()
+                            this.password = password
+                        }
+                        message = "Account request submitted. If email confirmation is enabled, verify your email before signing in."
+                    }
+                }
+            ) { Text("Create account") }
+        } else if (!paired) {
+            Text("Connect this phone", style = MaterialTheme.typography.titleLarge)
+            Text("Only the device owner should complete this step. Review every category before agreeing.")
+            OutlinedTextField(deviceName, { deviceName = it }, label = { Text("Device name") }, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(code, { code = it.uppercase() }, label = { Text("One-time family pairing code") }, modifier = Modifier.fillMaxWidth())
+
+            ConsentToggle("Live location", location) { location = it }
+            ConsentToggle("Location history", locationHistory) { locationHistory = it }
+            ConsentToggle("Battery and device status", deviceStatus) { deviceStatus = it }
+            ConsentToggle("Safety alerts and SOS", alerts) { alerts = it }
+            ConsentToggle("Safe-zone events", safeZones) { safeZones = it }
+            ConsentToggle("App usage (foreground app events)", appUsage) { appUsage = it }
+
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Optional Android Usage Access", fontWeight = FontWeight.SemiBold)
+                    Text("This permission can reveal which app was in the foreground and when. It does not reveal app content, messages, passwords, typed text or screen contents.")
+                    Text(if (usageAccess) "Usage Access: enabled" else "Usage Access: not enabled")
+                    OutlinedButton(
+                        onClick = { context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Open Usage Access settings") }
+                }
+            }
+
+            ConsentToggle(
+                "I am the device owner. I understand the selected data categories and agree to share them with this family.",
+                ownerConsent
+            ) { ownerConsent = it }
+
+            Button(
+                enabled = !busy && ownerConsent && code.isNotBlank() &&
+                    (location || locationHistory || deviceStatus || alerts || safeZones || appUsage) &&
+                    (!appUsage || usageAccess),
+                modifier = Modifier.fillMaxWidth(),
+                onClick = {
+                    launchTask {
+                        val categories = buildList {
+                            if (location) add("location")
+                            if (locationHistory) add("location_history")
+                            if (deviceStatus) add("device_status")
+                            if (alerts) add("alerts")
+                            if (safeZones) add("safe_zones")
+                            if (appUsage) add("app_usage")
+                        }
+                        FamilyTrackSupabase.redeemPairing(code, deviceName, categories)
+                        paired = true
+                        message = "Phone paired. Sharing has not started. Location collection requires a separate visible start action and Android location permission."
+                    }
+                }
+            ) { Text(if (busy) "Connecting…" else "Accept consent and pair") }
+            TextButton(onClick = {
+                launchTask {
+                    FamilyTrackSupabase.client.gotrue.signOut()
+                    signedIn = false
+                }
+            }) { Text("Sign out") }
+        } else {
+            Text("This phone is paired", style = MaterialTheme.typography.titleLarge)
+            Text("Consent was recorded. Pairing does not start background location or app-usage collection automatically.")
+            Text("You will be able to pause or revoke sharing in the completed sharing controls.")
+            Button(onClick = {
+                launchTask {
+                    FamilyTrackSupabase.client.gotrue.signOut()
+                    signedIn = false
+                    paired = false
+                }
+            }) { Text("Sign out") }
+        }
+        if (message.isNotBlank()) Text(message, color = MaterialTheme.colorScheme.primary)
+        if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
+        Spacer(Modifier.height(12.dp))
+    }
+}
+
+@Composable
+private fun ConsentToggle(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Checkbox(checked = checked, onCheckedChange = onChange)
+        Text(label, style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+private fun hasUsageAccess(context: Context): Boolean {
+    val appOps = context.getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
+    return appOps.checkOpNoThrow(
+        AppOpsManager.OPSTR_GET_USAGE_STATS,
+        Process.myUid(),
+        context.packageName
+    ) == AppOpsManager.MODE_ALLOWED
+}
