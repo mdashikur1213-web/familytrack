@@ -79,7 +79,7 @@ class LocationSharingService : Service() {
                 FamilyTrackSupabase.setLocationSharing(deviceId!!, true)
                 startLocationUpdates()
             } catch (_: Exception) {
-                FamilyTrackSupabase.setLocationSharing(deviceId!!, false)
+                runCatching { FamilyTrackSupabase.setLocationSharing(deviceId!!, false) }
                 stopSelf()
             }
         }
@@ -102,9 +102,12 @@ class LocationSharingService : Service() {
     private fun startLocationUpdates() {
         val fine = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) ==
             PackageManager.PERMISSION_GRANTED
-        val provider = if (fine) LocationManager.GPS_PROVIDER else LocationManager.NETWORK_PROVIDER
-        if (!locationManager.isProviderEnabled(provider)) {
-            throw IllegalStateException("Location services are off. Turn on GPS/location and start sharing again.")
+        val provider = when {
+            fine && locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER) ->
+                LocationManager.GPS_PROVIDER
+            locationManager.isProviderEnabled(LocationManager.NETWORK_PROVIDER) ->
+                LocationManager.NETWORK_PROVIDER
+            else -> throw IllegalStateException("Location services are off. Turn on GPS/location and start sharing again.")
         }
 
         val listener = object : LocationListener {
@@ -114,7 +117,9 @@ class LocationSharingService : Service() {
             @Deprecated("Deprecated by Android")
             override fun onStatusChanged(provider: String?, status: Int, extras: android.os.Bundle?) = Unit
             override fun onProviderEnabled(provider: String) = Unit
-            override fun onProviderDisabled(provider: String) = Unit
+            override fun onProviderDisabled(provider: String) {
+                stopSharing()
+            }
         }
         locationListener = listener
         locationManager.requestLocationUpdates(
@@ -124,7 +129,10 @@ class LocationSharingService : Service() {
             listener,
             Looper.getMainLooper()
         )
-        locationManager.getLastKnownLocation(provider)?.let(::uploadLocation)
+        val lastKnown = locationManager.getLastKnownLocation(provider)
+        if (lastKnown != null && System.currentTimeMillis() - lastKnown.time <= MAX_LAST_KNOWN_AGE_MS) {
+            uploadLocation(lastKnown)
+        }
     }
 
     private fun uploadLocation(location: Location) {
@@ -159,8 +167,10 @@ class LocationSharingService : Service() {
         if (!id.isNullOrBlank()) {
             serviceScope.launch {
                 runCatching { FamilyTrackSupabase.setLocationSharing(id, false) }
-                stopForeground(STOP_FOREGROUND_REMOVE)
-                stopSelf()
+                android.os.Handler(Looper.getMainLooper()).post {
+                    stopForeground(STOP_FOREGROUND_REMOVE)
+                    stopSelf()
+                }
             }
         } else {
             stopForeground(STOP_FOREGROUND_REMOVE)
@@ -231,5 +241,6 @@ class LocationSharingService : Service() {
         private const val NOTIFICATION_ID = 4102
         private const val UPDATE_INTERVAL_MS = 60_000L
         private const val MIN_DISTANCE_METERS = 25f
+        private const val MAX_LAST_KNOWN_AGE_MS = 15L * 60L * 1000L
     }
 }
