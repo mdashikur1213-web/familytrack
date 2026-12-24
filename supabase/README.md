@@ -9,7 +9,7 @@ The isolated Supabase project is provisioned and active:
 
 ## Database
 
-The live project currently has 14 migrations:
+The live project currently has 15 migrations, and all 15 original/applied SQL migrations are now checked into `supabase/migrations/` using the exact remote version numbers:
 
 - 20261224211438 - familytrack_secure_foundation
 - 20261224211447 - familytrack_realtime_publication
@@ -25,14 +25,15 @@ The live project currently has 14 migrations:
 - 20261224215745 - safe_zone_owner_read_and_alert_consent
 - 20261224215829 - owner_device_status_rpc
 - 20261224215933 - replace_device_status_rpc_and_consolidate_safe_zone_policies
+- 20261224220500 - safe_zones_realtime_publication
 
 There are 11 public tables. RLS is enabled on all 11. Pairing codes are intentionally inaccessible to client roles. Telemetry writes require device ownership and active consent for the matching category.
 
-The first four migrations were applied during initial project provisioning and their original SQL is not yet source-controlled in this repository. The later migrations are source-controlled under `supabase/migrations/`, but their filenames still need to be aligned with the remote migration versions. Before treating this repository as a fully reproducible database migration source, export and review the initial schema with the Supabase CLI (`supabase db pull`) and reconcile migration history. Do not reapply the initial schema to the already-provisioned project.
+The first four migrations were restored from the live `supabase_migrations.schema_migrations` history and reviewed into this repository. All migration filenames now match the live remote versions. On a fresh project, apply them in version order with the Supabase CLI. Do not reapply the initial schema to the already-provisioned project.
 
 ## Edge Functions
 
-- `device-pairing`: ACTIVE, version 4, JWT verification enabled. Supports create, redeem, revoke and consent-validated device-status updates.
+- `device-pairing`: ACTIVE, version 5, JWT verification enabled. Supports create, redeem, revoke and consent-validated device-status updates. Revocation pauses sharing, revokes consent and marks the device revoked.
 - `POST /functions/v1/device-pairing` accepts `action=create` for active family admins and `action=redeem` for signed-in device owners.
 - Pairing codes are random, 10-minute, single-use and stored as SHA-256 hashes. Active family admins are limited to five invitation creations per 15 minutes.
 - The redemption RPC is restricted to service_role; anon and authenticated execution privileges were verified false.
