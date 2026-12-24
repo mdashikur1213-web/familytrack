@@ -105,6 +105,12 @@ function durationSince(value: string) {
   return `${hours}h ${minutes % 60}m ago`;
 }
 
+function PageControls({ page, setPage, total }: { page: number; setPage: (page: number) => void; total: number }) {
+  const pages = Math.max(1, Math.ceil(total / 5));
+  if (total <= 5) return null;
+  return <div className="pagination"><button className="secondary-button compact" disabled={page === 0} onClick={() => setPage(Math.max(0, page - 1))}>Previous</button><span>Page {page + 1} of {pages}</span><button className="secondary-button compact" disabled={page >= pages - 1} onClick={() => setPage(Math.min(pages - 1, page + 1))}>Next</button></div>;
+}
+
 export default function App() {
   const [session, setSession] = useState<Session | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
@@ -134,6 +140,11 @@ export default function App() {
   const [pairingExpiry, setPairingExpiry] = useState("");
   const [renameDeviceId, setRenameDeviceId] = useState("");
   const [renameDeviceName, setRenameDeviceName] = useState("");
+  const [screenPage, setScreenPage] = useState(0);
+  const [usagePage, setUsagePage] = useState(0);
+  const [alertPage, setAlertPage] = useState(0);
+  const [locationPage, setLocationPage] = useState(0);
+  const [summaryPage, setSummaryPage] = useState(0);
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
@@ -257,6 +268,14 @@ export default function App() {
       })
       .subscribe();
     return () => { void supabase.removeChannel(channel); };
+  }, [familyId, loadFamilyData]);
+
+  useEffect(() => {
+    if (!familyId) return;
+    const timer = window.setInterval(() => {
+      loadFamilyData(familyId).catch((reason) => setError(readableError(reason)));
+    }, 30000);
+    return () => window.clearInterval(timer);
   }, [familyId, loadFamilyData]);
 
   const latestByDevice = useMemo(() => {
@@ -548,7 +567,7 @@ export default function App() {
         </>}
         {locations.length > 0 && <div className="location-history">
           <h3>Recent location history</h3>
-          <div className="location-history-list">{locations.slice(0, 8).map((point) => (
+          <div className="location-history-list">{locations.slice(locationPage * 5, locationPage * 5 + 5).map((point) => (
             <div className="location-history-row" key={point.id}>
               <div><strong>{devices.find((device) => device.id === point.device_id)?.device_name ?? "Device"}</strong><small>{formatDate(point.recorded_at)}</small></div>
               <span>{point.latitude.toFixed(5)}, {point.longitude.toFixed(5)}</span>
@@ -608,7 +627,7 @@ export default function App() {
         <h3>Family alerts</h3>
         {alerts.length === 0 ? <p className="muted small-text">No safety alerts have been shared yet. SOS alerts appear here when a paired device owner sends one.</p> : (
           <div className="event-list">
-            {alerts.slice(0, 12).map((alert) => (
+            {alerts.slice(alertPage * 5, alertPage * 5 + 5).map((alert) => (
               <div className="event-row" key={alert.id}>
                 <div>
                   <strong>{alert.alert_type === "sos" ? "SOS emergency alert" : alert.alert_type.replaceAll("_", " ")}</strong>
@@ -626,9 +645,9 @@ export default function App() {
           <div className="consent-list">{consentLabels.map(([value, label]) => <div key={value} className="consent-item"><span className="consent-bullet">•</span><span>{label}</span></div>)}</div>
           <p className="helper-text">The administrator cannot grant these permissions on the owner's behalf.</p>
         </article>
-        <article className="panel"><p className="eyebrow">SCREEN ACTIVITY</p><h3>Screen on/off history</h3>{screenEvents.length === 0 ? <p className="muted small-text">No screen events have been shared yet. This requires the device owner to grant Screen Events consent and Android Usage Access.</p> : <div className="event-list">{screenEvents.slice(0, 10).map((event) => <div className="event-row" key={event.id}><div><strong>{devices.find((device) => device.id === event.device_id)?.device_name ?? "Device"}</strong><small>{event.event_type === "screen_on" ? "Screen turned on" : "Screen turned off"}</small></div><time>{formatDate(event.event_at)}</time></div>)}</div>}</article>
-        <article className="panel"><p className="eyebrow">APP TIME ESTIMATE</p><h3>Observed foreground time</h3><p className="muted small-text">Estimated from the consented foreground/background events currently synced to the dashboard. It may be incomplete if a sync or app transition was missed.</p>{usageSummary.length === 0 ? <p className="muted small-text">No complete app sessions are available yet.</p> : <div className="event-list">{usageSummary.map((item) => <div className="event-row" key={`${item.deviceId}:${item.packageName}`}><div><strong>{item.appLabel}</strong><small>{devices.find((device) => device.id === item.deviceId)?.device_name ?? "Device"}</small></div><time>{formatDuration(item.totalMs)}</time></div>)}</div>}</article>
-        <article className="panel"><p className="eyebrow">APP ACTIVITY</p><h3>Shared app usage</h3>{events.length === 0 ? <p className="muted small-text">No app-usage events have been shared yet. App usage remains optional and requires the device owner to enable Usage Access.</p> : <div className="event-list">{events.slice(0, 8).map((event) => <div className="event-row" key={event.id}><div><strong>{event.app_label || event.package_name}</strong><small>{event.event_type === "foreground" ? "App opened" : "App left foreground"}</small></div><time>{formatDate(event.event_at)}</time></div>)}</div>}</article>
+        <article className="panel"><p className="eyebrow">SCREEN ACTIVITY</p><h3>Screen on/off history</h3>{screenEvents.length === 0 ? <p className="muted small-text">No screen events have been shared yet. This requires the device owner to grant Screen Events consent and Android Usage Access.</p> : <div className="event-list">{screenEvents.slice(screenPage * 5, screenPage * 5 + 5).map((event) => <div className="event-row" key={event.id}><div><strong>{devices.find((device) => device.id === event.device_id)?.device_name ?? "Device"}</strong><small>{event.event_type === "screen_on" ? "Screen turned on" : "Screen turned off"}</small></div><time>{formatDate(event.event_at)}</time></div>)}</div>}</article>
+        <article className="panel"><p className="eyebrow">APP TIME ESTIMATE</p><h3>Observed foreground time</h3><p className="muted small-text">Estimated from the consented foreground/background events currently synced to the dashboard. It may be incomplete if a sync or app transition was missed.</p>{usageSummary.length === 0 ? <p className="muted small-text">No complete app sessions are available yet.</p> : <div className="event-list">{usageSummary.slice(summaryPage * 5, summaryPage * 5 + 5).map((item) => <div className="event-row" key={`${item.deviceId}:${item.packageName}`}><div><strong>{item.appLabel}</strong><small>{devices.find((device) => device.id === item.deviceId)?.device_name ?? "Device"}</small></div><time>{formatDuration(item.totalMs)}</time></div>)}</div>}</article>
+        <article className="panel"><p className="eyebrow">APP ACTIVITY</p><h3>Shared app usage</h3>{events.length === 0 ? <p className="muted small-text">No app-usage events have been shared yet. App usage remains optional and requires the device owner to enable Usage Access.</p> : <div className="event-list">{events.slice(usagePage * 5, usagePage * 5 + 5).map((event) => <div className="event-row" key={event.id}><div><strong>{event.app_label || event.package_name}</strong><small>{event.event_type === "foreground" ? "App opened" : "App left foreground"}</small></div><time>{formatDate(event.event_at)}</time></div>)}</div>}</article>
       </section>
     </>}
     <footer className="footer-note">FamilyTrack only displays information shared through the device owner's active consent. It does not collect screen contents, messages, passwords or keystrokes.</footer>
