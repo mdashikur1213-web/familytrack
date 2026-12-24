@@ -110,6 +110,46 @@ export default {
       });
     }
 
+    if (body.action === "revoke") {
+      const deviceId = typeof body.device_id === "string" ? body.device_id : "";
+      if (!/^[0-9a-f-]{36}$/i.test(deviceId)) {
+        return json({ error: "A valid device_id is required" }, 400);
+      }
+
+      const { data: device, error: deviceError } = await ctx.supabase
+        .from("devices")
+        .select("id")
+        .eq("id", deviceId)
+        .eq("device_user_id", userId)
+        .is("revoked_at", null)
+        .maybeSingle();
+
+      if (deviceError || !device) {
+        return json({ error: "This device does not belong to the signed-in owner" }, 403);
+      }
+
+      const { error: pauseError } = await ctx.supabase.rpc("set_device_sharing_state", {
+        p_device_id: deviceId,
+        p_enabled: false,
+      });
+      if (pauseError) {
+        return json({ error: "Could not safely pause location sharing. Try again." }, 503);
+      }
+
+      const { error: revokeError } = await ctx.supabase
+        .from("device_consents")
+        .update({ revoked_at: new Date().toISOString() })
+        .eq("device_id", deviceId)
+        .eq("user_id", userId)
+        .is("revoked_at", null);
+
+      if (revokeError) {
+        return json({ error: "Location sharing is paused, but consent revocation could not be completed. Try again." }, 503);
+      }
+
+      return json({ consent_revoked: true, sharing_enabled: false });
+    }
+
     if (body.action === "redeem") {
       const code = normalizeCode(body.code);
       const deviceName = typeof body.device_name === "string" ? body.device_name.trim() : "";
