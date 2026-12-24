@@ -168,7 +168,11 @@ export default function App() {
     if (eventResult.error) throw eventResult.error;
     if (locationResult.error) throw locationResult.error;
     if (alertResult.error) throw alertResult.error;
+    if (screenResult.error) throw screenResult.error;
+    if (safeZoneResult.error) throw safeZoneResult.error;
     setAlerts((alertResult.data ?? []) as SafetyAlert[]);
+    setScreenEvents((screenResult.data ?? []) as ScreenEvent[]);
+    setSafeZones((safeZoneResult.data ?? []) as SafeZone[]);
     setDevices((deviceResult.data ?? []) as Device[]);
     setEvents((eventResult.data ?? []) as UsageEvent[]);
     setLocations((locationResult.data ?? []) as LocationPoint[]);
@@ -187,6 +191,8 @@ export default function App() {
       setEvents([]);
       setLocations([]);
       setAlerts([]);
+      setScreenEvents([]);
+      setSafeZones([]);
       return;
     }
     loadFamilies().catch((reason) => setError(readableError(reason)));
@@ -198,6 +204,8 @@ export default function App() {
       setEvents([]);
       setLocations([]);
       setAlerts([]);
+      setScreenEvents([]);
+      setSafeZones([]);
       return;
     }
     loadFamilyData(familyId).catch((reason) => setError(readableError(reason)));
@@ -215,6 +223,9 @@ export default function App() {
         loadFamilyData(familyId).catch((reason) => setError(readableError(reason)));
       })
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "screen_events", filter: `family_id=eq.${familyId}` }, () => {
+        loadFamilyData(familyId).catch((reason) => setError(readableError(reason)));
+      })
+      .on("postgres_changes", { event: "*", schema: "public", table: "safe_zones", filter: `family_id=eq.${familyId}` }, () => {
         loadFamilyData(familyId).catch((reason) => setError(readableError(reason)));
       })
       .subscribe();
