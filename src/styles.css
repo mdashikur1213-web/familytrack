@@ -130,3 +130,11 @@ pre{white-space:pre-wrap;background:#0a1423;border:1px solid #263751;border-radi
 .location-history-row span,.location-history-row small{font-size:10px;color:#8293aa}
 .location-history-row span{text-align:right;color:#c3cede}
 @media(max-width:700px){.location-history-row{grid-template-columns:1fr auto;gap:5px 12px}.location-history-row span{grid-column:1/-1;text-align:left}.location-history-row>small{text-align:right}}
+
+.safe-zone-panel{margin-top:18px}
+.safe-zone-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:18px 0;padding:16px;border:1px solid #2b405a;border-radius:12px;background:#0e1a2b}
+.safe-zone-form>label{min-width:0}
+.safe-zone-form input,.safe-zone-form select{margin-top:2px}
+.safe-zone-coordinate-row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.safe-zone-form>.primary-button{align-self:end}
+@media(max-width:700px){.safe-zone-form{grid-template-columns:1fr}.safe-zone-coordinate-row{grid-template-columns:1fr 1fr}}
