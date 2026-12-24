@@ -1,0 +1,50 @@
+package com.getleadexpo.familytrack
+
+import io.github.jan.supabase.createSupabaseClient
+import io.github.jan.supabase.auth.Auth
+import io.github.jan.supabase.functions.Functions
+import io.github.jan.supabase.functions.invoke
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.JsonPrimitive
+
+object FamilyTrackSupabase {
+    val isConfigured: Boolean
+        get() = BuildConfig.SUPABASE_URL.startsWith("https://") &&
+            BuildConfig.SUPABASE_PUBLISHABLE_KEY.startsWith("sb_publishable_")
+
+    val client by lazy {
+        createSupabaseClient(
+            supabaseUrl = BuildConfig.SUPABASE_URL.ifBlank { "https://placeholder.supabase.co" },
+            supabaseKey = BuildConfig.SUPABASE_PUBLISHABLE_KEY.ifBlank { "placeholder-publishable-key" }
+        ) {
+            install(Auth)
+            install(Functions)
+        }
+    }
+
+    suspend fun redeemPairing(code: String, deviceName: String, categories: List<String>) {
+        require(isConfigured) { "Supabase is not configured. Add project URL and publishable key to local.properties." }
+        require(code.filter { it.isLetterOrDigit() }.length == 12) { "Enter the 12-character pairing code." }
+        require(deviceName.isNotBlank() && deviceName.length <= 120) { "Enter a valid device name." }
+        require(categories.isNotEmpty()) { "Select at least one consent category." }
+
+        val response = client.functions.invoke(
+            function = "device-pairing",
+            body = buildJsonObject {
+                put("action", "redeem")
+                put("code", code)
+                put("device_name", deviceName.trim())
+                put("consent_confirmed", true)
+                put("consent_categories", buildJsonArray {
+                    categories.distinct().forEach { add(JsonPrimitive(it)) }
+                })
+            }
+        )
+        val responseText = response.decodeToString()
+        require(responseText.contains("\"paired\":true") || responseText.contains("\"paired\": true")) {
+            "Pairing failed. Check the code and sign-in status, then try again."
+        }
+    }
+}
