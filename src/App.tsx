@@ -485,8 +485,11 @@ export default function App() {
       {devices.length === 0 ? <section className="empty-card compact-empty"><h3>No devices paired yet</h3><p className="muted">Create a one-time pairing code and let the device owner complete setup on their phone.</p></section> :
         <section className="device-grid">{devices.map((device) => {
           const latest = latestByDevice.get(device.id);
+          const lastSeenFresh = device.last_seen_at != null && Date.now() - new Date(device.last_seen_at).getTime() < 5 * 60 * 1000;
+          const deviceOnline = device.is_online && device.connectivity_state !== "offline" && lastSeenFresh;
+          const deviceStatusLabel = !device.last_seen_at ? "Unknown" : deviceOnline ? "Online" : "Offline";
           return <article className="device-card" key={device.id}>
-            <div className="device-card-top"><div className="device-icon">▣</div><span className={device.is_online ? "status online" : "status offline"}><i />{device.is_online ? "Online" : "Offline"}</span></div>
+            <div className="device-card-top"><div className="device-icon">▣</div><span className={deviceOnline ? "status online" : "status offline"}><i />{deviceStatusLabel}</span></div>
             <h3>{device.device_name}</h3><p className="muted small-text">Android device</p>
             <div className="device-stats"><div><span>Sharing</span><strong>{device.sharing_enabled ? (isLocationFresh(device.last_location_at) ? "On" : "No recent update") : "Paused"}</strong></div><div><span>Battery</span><strong>{device.battery_percent == null ? "—" : `${device.battery_percent}%`}{device.battery_charging ? " ⚡" : ""}</strong></div><div><span>Location permission</span><strong>{device.location_permission}</strong></div><div><span>GPS services</span><strong>{device.location_services_enabled == null ? "Unknown" : device.location_services_enabled ? "On" : "Off"}</strong></div></div>
             <div className="device-footer"><span>Last seen</span><strong>{formatDate(device.last_seen_at)}</strong></div>
