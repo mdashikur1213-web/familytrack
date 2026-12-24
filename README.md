@@ -82,7 +82,7 @@ Consent categories supported by this API: `location`, `location_history`, `app_u
 
 Location sharing must remain visible on the Android device through an ongoing notification. The device owner can pause location sharing or revoke all consent from the Android app. App-usage collection requires the Android Usage Access permission, and screen-event collection must be separately disclosed. No private messages, notification contents, passwords, keystrokes or screen contents are collected.
 
-All 18 live Supabase migrations are source-controlled under `supabase/migrations/` with filenames matching remote migration history. See [architecture](docs/architecture.md), [Android setup](docs/android-app.md) and [privacy/security](docs/privacy-security.md).
+All 19 live Supabase migrations are source-controlled under `supabase/migrations/` with filenames matching remote migration history. See [architecture](docs/architecture.md), [Android setup](docs/android-app.md) and [privacy/security](docs/privacy-security.md).
 
 
 ## CI
