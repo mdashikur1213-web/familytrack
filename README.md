@@ -13,13 +13,15 @@ Consent-based Android family safety app with a responsive web dashboard.
 - [x] Owner-started Android location foreground service with ongoing notification and Start/Stop controls (device verification pending).
 - [x] Dashboard latest-location map using OpenStreetMap embed (end-to-end verification pending).
 - [x] Manual app-usage sync gated by owner consent and Android Usage Access.
-- [ ] SOS, safe zones, screen on/off capture and app-usage duration summaries.
+- [x] Owner-initiated consent revocation endpoint and Android control; revocation pauses location sharing and requires a new invitation to pair again.
+- [ ] SOS delivery, safe-zone event processing, screen on/off capture and app-usage duration summaries.
+- [ ] Physical-device, authenticated end-to-end and production deployment verification.
 
 ## Web dashboard
 
 The repository includes a Vite + React + TypeScript dashboard. Copy `.env.example` to `.env`, then run `npm install` and `npm run dev`. The dashboard supports email signup, login, password reset, family creation, device status, one-time pairing codes, consented app-usage events and a latest-location map. Location appears only after the device owner starts sharing from Android. No browser or Android client contains a service-role key.
 
-The frontend has not yet been built or tested against a real Auth account in this environment. Configure Supabase Auth email confirmation and test signup/login before deploying.
+The frontend builds in GitHub Actions. Real Auth account testing and production deployment are still required. Configure Supabase Auth email confirmation and redirect URLs before launch. For Vercel, import this repository, set the root directory to `/`, framework preset to Vite, build command to `npm run build`, output directory to `dist`, and add `VITE_SUPABASE_URL` plus `VITE_SUPABASE_PUBLISHABLE_KEY` as environment variables. `vercel.json` provides SPA routing and baseline security headers.
 
 ## Android app
 
@@ -74,11 +76,11 @@ Consent categories supported by this API: `location`, `location_history`, `app_u
 
 ## Privacy and safety
 
-Location sharing must remain visible on the Android device through an ongoing notification. The device owner can pause or revoke sharing. App-usage collection requires the Android Usage Access permission, and screen-event collection must be separately disclosed. No private messages, notification contents, passwords, keystrokes or screen contents are collected.
+Location sharing must remain visible on the Android device through an ongoing notification. The device owner can pause location sharing or revoke all consent from the Android app. App-usage collection requires the Android Usage Access permission, and screen-event collection must be separately disclosed. No private messages, notification contents, passwords, keystrokes or screen contents are collected.
 
 See [architecture](docs/architecture.md) and [privacy/security](docs/privacy-security.md).
 
 
 ## CI
 
-GitHub Actions attempts the web dashboard build and Android debug APK build on feature-branch pushes and pull requests. Build and real-device verification are still required before release.
+GitHub Actions builds the web dashboard and Android debug APK for pull requests targeting `main`. Successful Android builds upload a `familytrack-debug-apk` artifact. The PR remains a draft until reproducible migrations, successful CI, authenticated end-to-end tests and physical-device verification are complete.
