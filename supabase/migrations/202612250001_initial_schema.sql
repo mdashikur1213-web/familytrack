@@ -328,6 +328,46 @@ for each row execute function public.set_updated_at();
 create trigger safe_zones_set_updated_at before update on public.safe_zones
 for each row execute function public.set_updated_at();
 
--- NOTE: Pairing-code creation/consumption, family bootstrap and privileged
--- audit writes should be implemented as Edge Functions with server-side
--- authorization. Do not expose unrestricted inserts into pairing codes.
+-- Bootstrap the creator as the first family admin. This keeps family creation
+-- and initial membership atomic without exposing an unrestricted membership insert.
+create or replace function public.bootstrap_family_admin()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $
+begin
+  insert into public.family_members (family_id, user_id, role)
+  values (new.id, new.created_by, 'admin');
+  return new;
+end;
+$;
+
+create trigger families_bootstrap_admin
+after insert on public.families
+for each row execute function public.bootstrap_family_admin();
+
+-- A device owner may update telemetry/status fields, but cannot move a device
+-- into another family or replace the authenticated device owner by editing a row.
+create or replace function public.prevent_device_identity_change()
+returns trigger
+language plpgsql
+set search_path = ''
+as $
+begin
+  if new.family_id is distinct from old.family_id
+     or new.device_user_id is distinct from old.device_user_id
+     or new.created_at is distinct from old.created_at then
+    raise exception 'Device identity fields cannot be changed';
+  end if;
+  return new;
+end;
+$;
+
+create trigger devices_protect_identity
+before update on public.devices
+for each row execute function public.prevent_device_identity_change();
+
+-- Pairing-code creation/consumption and privileged audit writes must be
+-- implemented as Edge Functions with server-side authorization. The pairing
+-- table intentionally has no client INSERT/UPDATE policy.
