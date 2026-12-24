@@ -8,10 +8,16 @@ Consent-based Android family safety app with a responsive web dashboard.
 - [x] Database foundation with 11 tables and Row Level Security.
 - [x] Realtime publication for device status and telemetry.
 - [x] Authenticated, single-use device-pairing Edge Function deployed.
-- [ ] Admin signup/login UI and family setup screen.
+- [x] Initial React + TypeScript dashboard, email signup/login/password reset, family creation, device list and pairing-code UI (build/runtime test pending).
 - [ ] Android app onboarding, consent screen and pairing UI.
 - [ ] Live location service and web dashboard.
 - [ ] SOS, safe zones and optional app-usage summaries.
+
+## Web dashboard
+
+The repository now includes a Vite + React + TypeScript dashboard. Copy `.env.example` to `.env`, then run `npm install` and `npm run dev`. The dashboard supports email signup, login, password reset, family creation, device status, and creating a one-time pairing code through the authenticated Edge Function. App-usage events are shown only when the device owner has opted in and shared them. No browser or Android client contains a service-role key.
+
+The frontend has not yet been built or tested against a real Auth account in this environment. Configure Supabase Auth email confirmation and test signup/login before deploying.
 
 ## Supabase
 
