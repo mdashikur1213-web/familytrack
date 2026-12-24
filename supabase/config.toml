@@ -1,4 +1,4 @@
 project_id = "upuboltfwbwzauqscnfj"
 
 [functions.device-pairing]
-verify_jwt = false
+verify_jwt = true
