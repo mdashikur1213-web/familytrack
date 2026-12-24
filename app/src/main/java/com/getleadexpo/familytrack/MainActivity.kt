@@ -151,6 +151,9 @@ private fun FamilyTrackApp() {
                         onClick = { context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) },
                         modifier = Modifier.fillMaxWidth()
                     ) { Text("Open Usage Access settings") }
+                    TextButton(onClick = { usageAccess = hasUsageAccess(context) }) {
+                        Text("Refresh permission status")
+                    }
                 }
             }
 
