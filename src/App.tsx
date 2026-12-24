@@ -122,6 +122,8 @@ export default function App() {
   const [mapDeviceId, setMapDeviceId] = useState("");
   const [pairingCode, setPairingCode] = useState("");
   const [pairingExpiry, setPairingExpiry] = useState("");
+  const [renameDeviceId, setRenameDeviceId] = useState("");
+  const [renameDeviceName, setRenameDeviceName] = useState("");
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
@@ -371,6 +373,31 @@ export default function App() {
     }
   }
 
+  async function renameDevice(event: FormEvent<HTMLFormElement>, deviceId: string) {
+    event.preventDefault();
+    const nextName = renameDeviceName.trim();
+    if (!nextName || nextName.length > 120) {
+      setError("Device name must be between 1 and 120 characters.");
+      return;
+    }
+    setBusy(true);
+    setError("");
+    try {
+      const { error: renameError } = await supabase.rpc("rename_family_device", {
+        p_device_id: deviceId,
+        p_device_name: nextName,
+      });
+      if (renameError) throw renameError;
+      setRenameDeviceId("");
+      setRenameDeviceName("");
+      await loadFamilyData(familyId);
+    } catch (reason) {
+      setError(readableError(reason));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function createSafeZone(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const latitude = Number(safeZoneLatitude);
@@ -532,7 +559,18 @@ export default function App() {
           const deviceStatusLabel = !device.last_seen_at ? "Unknown" : deviceOnline ? "Online" : "Offline";
           return <article className="device-card" key={device.id}>
             <div className="device-card-top"><div className="device-icon">▣</div><span className={deviceOnline ? "status online" : "status offline"}><i />{deviceStatusLabel}</span></div>
-            <h3>{device.device_name}</h3><p className="muted small-text">Android device</p>
+            <h3>{device.device_name}</h3>
+            {renameDeviceId === device.id ? (
+              <form className="device-rename-form" onSubmit={(event) => renameDevice(event, device.id)}>
+                <label>Phone label<input value={renameDeviceName} onChange={(event) => setRenameDeviceName(event.target.value)} maxLength={120} required aria-label="Phone label" /></label>
+                <div className="button-row">
+                  <button className="primary-button" disabled={busy}>Save name</button>
+                  <button type="button" className="secondary-button" disabled={busy} onClick={() => { setRenameDeviceId(""); setRenameDeviceName(""); }}>Cancel</button>
+                </div>
+              </form>
+            ) : (
+              <div className="device-label-row"><p className="muted small-text">Android device</p><button className="text-button" onClick={() => { setRenameDeviceId(device.id); setRenameDeviceName(device.device_name); }}>Rename phone</button></div>
+            )}
             <div className="device-stats"><div><span>Sharing</span><strong>{device.sharing_enabled ? (isLocationFresh(device.last_location_at) ? "On" : "No recent update") : "Paused"}</strong></div><div><span>Battery</span><strong>{device.battery_percent == null ? "—" : `${device.battery_percent}%`}{device.battery_charging ? " ⚡" : ""}</strong></div><div><span>Location permission</span><strong>{device.location_permission}</strong></div><div><span>GPS services</span><strong>{device.location_services_enabled == null ? "Unknown" : device.location_services_enabled ? "On" : "Off"}</strong></div></div>
             <div className="device-footer"><span>Last seen</span><strong>{formatDate(device.last_seen_at)}</strong></div>
             <div className="device-footer"><span>Last location</span><strong>{formatDate(device.last_location_at)}</strong></div>
