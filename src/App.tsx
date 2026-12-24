@@ -498,7 +498,7 @@ export default function App() {
       <section className="panel safe-zone-panel">
         <p className="eyebrow">SAFE ZONE CONFIGURATION</p>
         <h3>Saved safe zones</h3>
-        <p className="muted small-text">Configure places for a paired device. Zone crossing alerts are not active until the Android geofence engine is completed and tested.</p>
+        <p className="muted small-text">Configure places for a paired device. Entry and exit alerts require the device owner to grant both Location and Safe Zones consent and start location sharing. Real-device verification is still required.</p>
         {devices.length > 0 && <form className="safe-zone-form" onSubmit={createSafeZone}>
           <label>Zone name<input value={safeZoneName} onChange={(event) => setSafeZoneName(event.target.value)} maxLength={100} placeholder="Home, school, office" required /></label>
           <label>Paired device<select value={safeZoneDeviceId} onChange={(event) => setSafeZoneDeviceId(event.target.value)} required><option value="">Choose device</option>{devices.map((device) => <option key={device.id} value={device.id}>{device.device_name}</option>)}</select></label>
