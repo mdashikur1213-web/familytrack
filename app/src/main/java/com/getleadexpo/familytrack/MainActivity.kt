@@ -124,8 +124,9 @@ private fun FamilyTrackApp() {
         signedIn = session != null
         val savedOwnerId = SecureDeviceStorage.getString(context, "owner_user_id")
         val savedDeviceId = SecureDeviceStorage.getString(context, "device_id")
-        paired = session?.user?.id != null &&
-            session.user.id == savedOwnerId &&
+        val sessionUserId = session?.user?.id
+        paired = !sessionUserId.isNullOrBlank() &&
+            sessionUserId == savedOwnerId &&
             !savedDeviceId.isNullOrBlank()
         locationSharing = LocationSharingService.isRunning
         locationPermission = hasLocationPermission(context)
