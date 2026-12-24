@@ -36,7 +36,7 @@ Only the Supabase publishable key belongs in the Android client. Never put a sec
 - The owner must press **Start Location Sharing** in the paired Android app.
 - Android asks for approximate or precise location permission. The app does not request background location permission. The service is started while the app is visible and continues with a persistent foreground-service notification.
 - Android 13 and later also require notification permission for the visible sharing flow.
-- Location updates are requested approximately every 60 seconds or after 25 metres of movement. Actual availability, accuracy and timing depend on Android, device hardware, network and battery settings.
+- Location updates are requested approximately every 60 seconds while sharing is active. Actual availability, accuracy and timing depend on Android, device hardware, network and battery settings.
 - The notification includes a Stop action. The app also has an in-app Stop control.
 - Pairing never starts location sharing automatically. No location is collected until the owner starts it.
 - If permission is revoked or the location provider is unavailable, collection may stop. The owner can reopen the app, check permissions and start again.
