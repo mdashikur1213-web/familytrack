@@ -14,21 +14,23 @@ The native Android app uses Kotlin, Jetpack Compose and the Supabase Kotlin clie
    ```
 4. Sync Gradle and run the `app` configuration on a test Android device.
 
-Only the Supabase publishable key belongs in the Android client. Never put a secret/service-role key or database password in the APK or repository.
+Only the Supabase publishable key belongs in the Android client. Never put a secret/service-role key or database password in the APK or repository. CI injects the same public project configuration when building the debug APK.
 
 ## Included
 
 - Email/password sign-in and account creation.
-- Separate consent choices for live location, location history, device status, alerts, safe zones, screen events and app usage.
 - One-time pairing through the authenticated `device-pairing` Edge Function.
-- Device and consent state saved locally and restored only for the same signed-in owner.
-- Optional app usage sync, manually triggered by the device owner, after `app_usage` consent and Android Usage Access are both enabled.
-- Foreground/background app transition events only. No app content, notifications, messages, passwords, typed text or screen contents.
+- Separate owner consent choices for live location, location history, device status, alerts, safe zones, screen events and app usage. All categories are opt-in and disabled by default.
+- Pairing and consent state saved locally and restored only for the same signed-in owner.
+- Owner-initiated full consent revocation. It pauses sharing, revokes the consent record, marks the device revoked on the server and clears the local pairing. A new family invitation is required to pair again.
+- Manual app foreground/background event sync after `app_usage` consent and Android Usage Access.
+- Manual screen on/off event sync after `screen_events` consent and Android Usage Access (Android 9/API 28 or later).
+- Manual battery, charging, location permission, location-services and network status sync after `device_status` consent.
+- Owner-confirmed SOS alert after `alerts` consent. It appears in the family dashboard; it does not call emergency services.
 - Owner-started location sharing using an Android location foreground service.
 - Ongoing notification while location sharing is active, with a Stop action.
-- In-app Start and Stop controls.
-- Location upload with timestamp, latitude, longitude and available accuracy/movement metadata.
-- Web dashboard map showing the latest location shared by each selected device and recent location updates. The map is embedded from OpenStreetMap, and the selected coordinates are included in the map request.
+- Safe-zone entry/exit detection while the owner-started location service is active and both location and safe-zone consent are active. Zones are refreshed periodically from the family configuration.
+- No app content, messages, notification contents, passwords, typed text or screen contents are collected.
 
 ## Location permissions and behavior
 
@@ -45,10 +47,12 @@ Only the Supabase publishable key belongs in the Android client. Never put a sec
 ## Consent and Android limits
 
 - Usage Access is a special Android setting controlled by the device owner. The app must not enable it silently.
-- App usage sync is manual in this build. It does not run silently in the background.
-- Live location sharing is visibly indicated by an ongoing notification and can be stopped by the device owner.
-- The owner can stop location sharing from the app or ongoing notification. Full consent revocation and re-consent UI is not yet implemented; the database prevents revoked consent records from being reactivated, and a future re-consent flow must create a new record.
+- App usage, screen events and device status sync are manual in this build. They do not run silently in the background.
+- Safe-zone alerts require both `safe_zones` consent and active location sharing. The first location fix initializes the inside/outside state; alerts are sent for later transitions.
+- SOS alerts require `alerts` consent and must be confirmed by the device owner. FamilyTrack does not contact emergency services.
+- Location sharing is visibly indicated by an ongoing notification and can be stopped by the device owner.
+- Full consent revocation is supported. Revocation removes the active device from the dashboard and prevents further telemetry writes.
 
 ## Verification status
 
-This is a development build, not a release APK. The Android and web builds have not yet been confirmed by CI, and Auth, pairing, location permission, GPS upload and map display still require end-to-end tests on a physical Android device. The repository CI workflow now attempts both web and Android builds on pushes and pull requests.
+This is still a development/debug build, not a signed production release. CI builds the web dashboard and attempts an Android debug APK build; a successful Android build uploads the APK as a GitHub Actions artifact. Auth, pairing, consent revocation, SOS, safe-zone transitions, status sync, GPS upload and dashboard realtime updates still require end-to-end tests on a physical Android device. Release signing, production deployment and migration-history reconciliation remain separate release tasks.
