@@ -352,6 +352,16 @@ export default function App() {
             <a href={`https://www.openstreetmap.org/?mlat=${selectedLocation.latitude}&mlon=${selectedLocation.longitude}#map=16/${selectedLocation.latitude}/${selectedLocation.longitude}`} target="_blank" rel="noreferrer">Open full map ↗</a>
           </div>
         </>}
+        {locations.length > 0 && <div className="location-history">
+          <h3>Recent location history</h3>
+          <div className="location-history-list">{locations.slice(0, 8).map((point) => (
+            <div className="location-history-row" key={point.id}>
+              <div><strong>{devices.find((device) => device.id === point.device_id)?.device_name ?? "Device"}</strong><small>{formatDate(point.recorded_at)}</small></div>
+              <span>{point.latitude.toFixed(5)}, {point.longitude.toFixed(5)}</span>
+              <small>{point.accuracy_m == null ? "Accuracy unavailable" : `±${Math.round(point.accuracy_m)} m accuracy`}</small>
+            </div>
+          ))}</div>
+        </div>}
       </section>
 
       <section className="section-heading"><div><p className="eyebrow">CONNECTED DEVICES</p><h2>{selectedFamily.name}</h2></div><span className="count-pill">{devices.length} devices</span></section>
