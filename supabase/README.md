@@ -9,7 +9,7 @@ The isolated Supabase project is provisioned and active:
 
 ## Database
 
-The live project has 19 migrations, all source-controlled in `supabase/migrations/` with matching version numbers:
+The live project has 20 migrations, all source-controlled in `supabase/migrations/` with matching version numbers:
 
 - 20261224211438 - familytrack_secure_foundation
 - 20261224211447 - familytrack_realtime_publication
@@ -30,6 +30,7 @@ The live project has 19 migrations, all source-controlled in `supabase/migration
 - 20261224222449 - familytrack_device_rename_invoker_and_audit
 - 20261224222601 - familytrack_device_rename_admin_guard
 - 20261224222628 - familytrack_consolidate_device_update_policy
+- 20261224224658 - familytrack_create_family_authenticated_rpc
 
 There are 11 public tables. RLS is enabled on all 11. Pairing codes are intentionally inaccessible to client roles. Telemetry writes require device ownership and active consent for the matching category.
 
