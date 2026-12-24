@@ -47,6 +47,15 @@ type ScreenEvent = {
   event_type: "screen_on" | "screen_off";
   event_at: string;
 };
+type SafeZone = {
+  id: string;
+  device_id: string;
+  name: string;
+  center_latitude: number;
+  center_longitude: number;
+  radius_m: number;
+  enabled: boolean;
+};
 
 const consentLabels = [
   ["location", "Live location"],
@@ -94,7 +103,7 @@ export default function App() {
   const [familyName, setFamilyName] = useState("");
   const [devices, setDevices] = useState<Device[]>([]);
   const [events, setEvents] = useState<UsageEvent[]>([]);
-  const [locations, setLocations] = useState<LocationPoint[]>([]);\n  const [alerts, setAlerts] = useState<SafetyAlert[]>([]);\n  const [screenEvents, setScreenEvents] = useState<ScreenEvent[]>([]);
+  const [locations, setLocations] = useState<LocationPoint[]>([]);\n  const [alerts, setAlerts] = useState<SafetyAlert[]>([]);\n  const [screenEvents, setScreenEvents] = useState<ScreenEvent[]>([]);\n  const [safeZones, setSafeZones] = useState<SafeZone[]>([]);\n  const [safeZoneName, setSafeZoneName] = useState("");\n  const [safeZoneDeviceId, setSafeZoneDeviceId] = useState("");\n  const [safeZoneLatitude, setSafeZoneLatitude] = useState("");\n  const [safeZoneLongitude, setSafeZoneLongitude] = useState("");\n  const [safeZoneRadius, setSafeZoneRadius] = useState("250");
   const [mapDeviceId, setMapDeviceId] = useState("");
   const [pairingCode, setPairingCode] = useState("");
   const [pairingExpiry, setPairingExpiry] = useState("");
@@ -124,7 +133,7 @@ export default function App() {
   }, []);
 
   const loadFamilyData = useCallback(async (id: string) => {
-    const [deviceResult, eventResult, locationResult, alertResult, screenResult] = await Promise.all([
+    const [deviceResult, eventResult, locationResult, alertResult, screenResult, safeZoneResult] = await Promise.all([
       supabase.from("devices")
         .select("id, device_name, is_online, sharing_enabled, location_permission, location_services_enabled, connectivity_state, battery_percent, battery_charging, last_seen_at, last_location_at")
         .eq("family_id", id)
@@ -150,6 +159,10 @@ export default function App() {
         .eq("family_id", id)
         .order("event_at", { ascending: false })
         .limit(30),
+      supabase.from("safe_zones")
+        .select("id, device_id, name, center_latitude, center_longitude, radius_m, enabled")
+        .eq("family_id", id)
+        .order("created_at", { ascending: false }),
     ]);
     if (deviceResult.error) throw deviceResult.error;
     if (eventResult.error) throw eventResult.error;
@@ -297,6 +310,56 @@ export default function App() {
     }
   }
 
+  async function createSafeZone(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const latitude = Number(safeZoneLatitude);
+    const longitude = Number(safeZoneLongitude);
+    const radius = Number(safeZoneRadius);
+    if (!familyId || !safeZoneDeviceId || !safeZoneName.trim() ||
+        !Number.isFinite(latitude) || latitude < -90 || latitude > 90 ||
+        !Number.isFinite(longitude) || longitude < -180 || longitude > 180 ||
+        !Number.isInteger(radius) || radius < 50 || radius > 10000) {
+      setError("Enter a name, device, valid coordinates and a radius from 50 to 10,000 metres.");
+      return;
+    }
+    setBusy(true);
+    setError("");
+    try {
+      const { error: insertError } = await supabase.from("safe_zones").insert({
+        family_id: familyId,
+        device_id: safeZoneDeviceId,
+        name: safeZoneName.trim(),
+        center_latitude: latitude,
+        center_longitude: longitude,
+        radius_m: radius,
+        enabled: true,
+      });
+      if (insertError) throw insertError;
+      setSafeZoneName("");
+      setSafeZoneLatitude("");
+      setSafeZoneLongitude("");
+      await loadFamilyData(familyId);
+    } catch (reason) {
+      setError(readableError(reason));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function deleteSafeZone(id: string) {
+    setBusy(true);
+    setError("");
+    try {
+      const { error: deleteError } = await supabase.from("safe_zones").delete().eq("id", id).eq("family_id", familyId);
+      if (deleteError) throw deleteError;
+      setSafeZones((current) => current.filter((zone) => zone.id !== id));
+    } catch (reason) {
+      setError(readableError(reason));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function signOut() {
     await supabase.auth.signOut();
     setPairingCode("");
@@ -412,6 +475,23 @@ export default function App() {
             {latest && <div className="activity-preview"><span>Latest shared app event</span><strong>{latest.app_label || latest.package_name}</strong><small>{latest.event_type === "foreground" ? "Opened" : "Left app"} · {durationSince(latest.event_at)}</small></div>}
           </article>;
         })}</section>}
+
+      <section className="panel safe-zone-panel">
+        <p className="eyebrow">SAFE ZONE CONFIGURATION</p>
+        <h3>Saved safe zones</h3>
+        <p className="muted small-text">Configure places for a paired device. Zone crossing alerts are not active until the Android geofence engine is completed and tested.</p>
+        {devices.length > 0 && <form className="safe-zone-form" onSubmit={createSafeZone}>
+          <label>Zone name<input value={safeZoneName} onChange={(event) => setSafeZoneName(event.target.value)} maxLength={100} placeholder="Home, school, office" required /></label>
+          <label>Paired device<select value={safeZoneDeviceId} onChange={(event) => setSafeZoneDeviceId(event.target.value)} required><option value="">Choose device</option>{devices.map((device) => <option key={device.id} value={device.id}>{device.device_name}</option>)}</select></label>
+          <div className="safe-zone-coordinate-row">
+            <label>Latitude<input type="number" min="-90" max="90" step="any" value={safeZoneLatitude} onChange={(event) => setSafeZoneLatitude(event.target.value)} placeholder="23.8103" required /></label>
+            <label>Longitude<input type="number" min="-180" max="180" step="any" value={safeZoneLongitude} onChange={(event) => setSafeZoneLongitude(event.target.value)} placeholder="90.4125" required /></label>
+          </div>
+          <label>Radius (metres)<input type="number" min="50" max="10000" step="1" value={safeZoneRadius} onChange={(event) => setSafeZoneRadius(event.target.value)} required /></label>
+          <button className="primary-button" disabled={busy}>Save safe zone</button>
+        </form>}
+        {safeZones.length === 0 ? <p className="muted small-text">No safe zones configured yet.</p> : <div className="event-list">{safeZones.map((zone) => <div className="event-row" key={zone.id}><div><strong>{zone.name}</strong><small>{devices.find((device) => device.id === zone.device_id)?.device_name ?? "Device"} · {zone.center_latitude.toFixed(5)}, {zone.center_longitude.toFixed(5)} · {zone.radius_m} m</small></div><button className="text-button" disabled={busy} onClick={() => deleteSafeZone(zone.id)}>Remove</button></div>)}</div>}
+      </section>
 
       <section className="panel alert-panel">
         <p className="eyebrow">SAFETY ALERTS</p>
