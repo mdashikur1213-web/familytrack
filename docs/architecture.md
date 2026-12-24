@@ -14,7 +14,7 @@ FamilyTrack is a consent-based Android family safety application with a responsi
 2. Pairing codes are generated server-side, short-lived, single-use and stored only as hashes.
 3. A family administrator can see only devices paired into a family where they have the administrator role.
 4. The device user can view and revoke their own device sharing and consent.
-5. Device telemetry writes are authenticated, limited to the paired device identity, and require an active consent for the corresponding data category. Privileged operations use Edge Functions; the service-role key never ships in a client.
+5. Device telemetry writes are authenticated, limited to the paired device identity, and require active consent for the corresponding data category. Privileged operations use Edge Functions; the service-role key never ships in a client.
 6. Realtime subscriptions are subject to the same RLS rules as table reads.
 
 ## Data flow
@@ -32,7 +32,8 @@ FamilyTrack is a consent-based Android family safety application with a responsi
 - **Project URL:** `https://upuboltfwbwzauqscnfj.supabase.co`
 - **Database:** PostgreSQL 17
 - **Provisioning status:** active and healthy
-- **Migrations applied:** `familytrack_secure_foundation`, `familytrack_realtime_publication`, `familytrack_device_status_and_consent_guards`, `familytrack_foreign_key_indexes`
+- **Edge Function:** `device-pairing` (ACTIVE, JWT verification enabled)
+- **Database migrations:** six applied; the live history is listed in `supabase/README.md`.
 
 ### Database tables
 - `families`, `family_members`, `devices`
@@ -41,6 +42,14 @@ FamilyTrack is a consent-based Android family safety application with a responsi
 - `safe_zones`, `alerts`, `audit_logs`
 
 RLS is enabled on all 11 public tables. The pairing-code table intentionally has no client policies or authenticated grants; pairing operations must go through a server-side Edge Function. Telemetry insert policies require both device ownership and an active consent for the relevant category. Private authorization helpers are kept in the non-exposed `private` schema.
+
+### Device pairing
+- Admins create a one-time code through the authenticated `device-pairing` Edge Function.
+- Codes expire after 10 minutes; only SHA-256 hashes are stored.
+- The device owner must authenticate and explicitly confirm consent categories.
+- Redemption is atomic: the database consumes the code, creates the device, adds the member and records consent in one transaction.
+- The privileged database RPC can be executed only by `service_role`; direct anon/authenticated execution was tested and denied.
+- The Edge Function requires a valid user JWT (`verify_jwt=true)).
 
 ## Device status model
 Do not collapse all failures into a generic offline state. Track:
@@ -62,12 +71,13 @@ A remote dashboard cannot receive an instant event from a powered-off or disconn
 
 ## Delivery sequence
 1. Foundation: architecture, privacy model, isolated Supabase project, database schema, RLS and Realtime publication. **Completed.**
-2. Auth and device pairing.
-3. Android consent and visible location-sharing service.
-4. Dashboard, device status and location timeline.
-5. SOS and safe zones.
-6. Optional app-usage and screen event summaries.
-7. Tests, security review, CI and release packaging.
+2. Authenticated pairing backend and atomic one-time pairing. **Backend deployed; UI and end-to-end device test pending.**
+3. Admin signup/login UI and family setup.
+4. Android consent and visible location-sharing service.
+5. Dashboard, device status and location timeline.
+6. SOS and safe zones.
+7. Optional app-usage and screen event summaries.
+8. Tests, security review, CI and release packaging.
 
 ## Environment configuration
-See `.env.example`. Browser and Android clients may use only the Supabase project URL and anon/publishable key. Never expose a service-role key, database password, signing key or private API token.
+See `.env.example`. Browser and Android clients may use only the Supabase project URL and publishable key. Never expose a service-role key, database password, signing key or private API token.
