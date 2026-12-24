@@ -121,6 +121,11 @@ private fun FamilyTrackApp() {
                             this.password = password
                         }
                         signedIn = true
+                        val ownerId = FamilyTrackSupabase.client.auth.currentSessionOrNull()?.user?.id
+                        val prefs = context.getSharedPreferences("familytrack_device", Context.MODE_PRIVATE)
+                        paired = ownerId != null &&
+                            prefs.getString("owner_user_id", null) == ownerId &&
+                            !prefs.getString("device_id", null).isNullOrBlank()
                     }
                 }
             ) { Text(if (busy) "Please wait…" else "Sign in") }
