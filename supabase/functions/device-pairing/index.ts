@@ -226,7 +226,25 @@ export default {
         return json({ error: "Location sharing is paused, but consent revocation could not be completed. Try again." }, 503);
       }
 
-      return json({ consent_revoked: true, sharing_enabled: false });
+      const revokedAt = new Date().toISOString();
+      const { error: deviceRevokeError } = await ctx.supabaseAdmin
+        .from("devices")
+        .update({
+          revoked_at: revokedAt,
+          sharing_enabled: false,
+          is_online: false,
+          connectivity_state: "offline",
+          updated_at: revokedAt,
+        })
+        .eq("id", deviceId)
+        .eq("device_user_id", userId)
+        .is("revoked_at", null);
+
+      if (deviceRevokeError) {
+        return json({ error: "Consent is revoked and sharing is paused, but device revocation did not finish. Contact the family admin." }, 503);
+      }
+
+      return json({ consent_revoked: true, device_revoked: true, sharing_enabled: false });
     }
 
     if (body.action === "redeem") {
