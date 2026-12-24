@@ -196,7 +196,7 @@ private fun FamilyTrackApp() {
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Optional Android Usage Access", fontWeight = FontWeight.SemiBold)
-                    Text("This permission can reveal which app was in the foreground and when. It does not reveal app content, messages, passwords, typed text or screen contents.")
+                    Text("When selected, this permission can report foreground app names and screen on/off timestamps. It does not reveal app content, messages, passwords, typed text or screen contents.")
                     Text(if (usageAccess) "Usage Access: enabled" else "Usage Access: not enabled")
                     OutlinedButton(
                         onClick = { context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) },
@@ -216,7 +216,7 @@ private fun FamilyTrackApp() {
             Button(
                 enabled = !busy && ownerConsent && code.isNotBlank() &&
                     (location || locationHistory || deviceStatus || alerts || safeZones || screenEvents || appUsage) &&
-                    (!appUsage || usageAccess),
+                    (!(appUsage || screenEvents) || usageAccess),
                 modifier = Modifier.fillMaxWidth(),
                 onClick = {
                     launchTask {
@@ -314,11 +314,11 @@ private fun FamilyTrackApp() {
                 Text("Location sharing was not included in the consent you granted. No location will be collected.")
             }
 
-            if ("app_usage" in savedCategories) {
+            if ("app_usage" in savedCategories || "screen_events" in savedCategories) {
                 Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("App usage history", fontWeight = FontWeight.SemiBold)
-                        Text("Only foreground/background app events and app names are synced. No messages, notifications, typed text, passwords, or screen contents are collected.")
+                        Text("Only the consented foreground/background app names and screen on/off timestamps are synced. No messages, notifications, typed text, passwords, or screen contents are collected.")
                         Text(if (usageAccess) "Usage Access: enabled" else "Usage Access: required")
                         OutlinedButton(
                             onClick = { context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) },
@@ -341,15 +341,15 @@ private fun FamilyTrackApp() {
                                     message = if (uploaded == 0) {
                                         "No new app usage events were available to sync."
                                     } else {
-                                        "Synced $uploaded app usage events."
+                                        "Synced $uploaded consented activity events."
                                     }
                                 }
                             }
-                        ) { Text(if (busy) "Syncing…" else "Sync recent app usage") }
+                        ) { Text(if (busy) "Syncing…" else "Sync recent app and screen events") }
                     }
                 }
             } else {
-                Text("App Usage was not included in the consent you granted. No app usage events will be collected.")
+                Text("App Usage and Screen Events were not included in the consent you granted. No activity events will be collected.")
             }
 
             OutlinedButton(
