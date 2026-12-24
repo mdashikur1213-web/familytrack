@@ -68,7 +68,17 @@ const consentLabels = [
 ] as const;
 
 function readableError(error: unknown) {
-  return error instanceof Error ? error.message : "Something went wrong. Please try again.";
+  if (error instanceof Error && error.message) return error.message;
+  if (error && typeof error === "object") {
+    const detail = error as { message?: unknown; details?: unknown; hint?: unknown; code?: unknown };
+    const message = typeof detail.message === "string" ? detail.message : "";
+    const details = typeof detail.details === "string" ? detail.details : "";
+    const hint = typeof detail.hint === "string" ? detail.hint : "";
+    const code = typeof detail.code === "string" ? detail.code : "";
+    const parts = [message, details, hint, code ? `Code: ${code}` : ""].filter(Boolean);
+    if (parts.length) return parts.join(" · ");
+  }
+  return "Something went wrong. Please try again. Check your connection and try refreshing.";
 }
 
 function formatDate(value: string | null) {
