@@ -92,7 +92,7 @@ private fun FamilyTrackApp() {
                     .setAction(LocationSharingService.ACTION_START)
             )
             locationSharing = true
-            message = "Location sharing started. The ongoing FamilyTrack notification will remain visible while sharing is active."
+            message = "Start requested. Confirm the ongoing FamilyTrack notification appears; if location services are off, enable them and retry."
         } else {
             error = if (!locationPermission) {
                 "Location permission is required. Allow approximate or precise location to continue."
@@ -282,7 +282,7 @@ private fun FamilyTrackApp() {
                                                 .setAction(LocationSharingService.ACTION_START)
                                         )
                                         locationSharing = true
-                                        message = "Location sharing started. The ongoing notification will remain visible."
+                                        message = "Start requested. Confirm the ongoing notification appears; if location services are off, enable them and retry."
                                     } else {
                                         locationPermissionLauncher.launch(permissions.toTypedArray())
                                     }
