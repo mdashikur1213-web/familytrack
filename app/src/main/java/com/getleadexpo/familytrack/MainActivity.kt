@@ -258,7 +258,7 @@ private fun FamilyTrackApp() {
                 Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Location sharing", fontWeight = FontWeight.SemiBold)
-                        Text("When started, FamilyTrack uploads this phone's location approximately once per minute or after 25 metres of movement. GPS accuracy and update frequency depend on Android and device settings.")
+                        Text("When started, FamilyTrack uploads this phone's location approximately once per minute while sharing is active. GPS accuracy and update frequency depend on Android and device settings.")
                         Text(if (locationPermission) "Location permission: enabled" else "Location permission: not enabled")
                         Text(if (notificationPermission) "Notification permission: enabled" else "Notification permission: required")
                         Text(if (locationSharing || LocationSharingService.isRunning) "Sharing status: ON" else "Sharing status: OFF")
