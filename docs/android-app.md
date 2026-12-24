@@ -21,7 +21,9 @@ Only the Supabase publishable key belongs in the Android client. Never put a sec
 - Email/password sign-in and account creation.
 - Consent categories shown separately before pairing.
 - One-time pairing redemption through the authenticated `device-pairing` Edge Function.
+- Paired device and consent categories saved locally and restored only for the same signed-in owner.
 - Explicit Usage Access settings handoff.
+- Owner-triggered upload of recent foreground/background app events when `app_usage` consent and Usage Access are both present.
 
 ## Consent and Android limits
 
@@ -30,8 +32,9 @@ Only the Supabase publishable key belongs in the Android client. Never put a sec
 - Pairing does not start location sharing, background collection or a monitoring service.
 - Live/background location requires a separate visible opt-in flow, runtime location permission and a foreground service with an ongoing notification. These are not yet implemented.
 - Usage Access can reveal foreground app package events, not app contents, messages, passwords, typed text or screen contents.
+- App usage sync is manual in this build. It reads up to the latest 24 hours on first sync, then events since the previous successful sync, and uploads a maximum of 1,000 events per tap. It does not run silently in the background.
 - The device owner must be able to pause or revoke sharing in the completed app.
 
 ## Current status
 
-This is a starter implementation, not a release APK. It has not yet been compiled or tested on a physical Android device. The next milestones are to validate Gradle, Auth and Pairing, then add consent-aware visible location sharing and an optional app-usage reporting service.
+This is a starter implementation, not a release APK. It has not yet been compiled or tested on a physical Android device. The next milestones are to validate Gradle, Auth, Pairing and the app-usage sync on a test device, then add consent-aware visible location sharing.
