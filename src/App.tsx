@@ -348,7 +348,7 @@ export default function App() {
     try {
       const { data, error: insertError } = await supabase
         .from("families")
-        .insert({ name: familyName.trim() })
+        .insert({ name: familyName.trim(), created_by: session?.user.id })
         .select("id, name, created_at")
         .single();
       if (insertError) throw insertError;
