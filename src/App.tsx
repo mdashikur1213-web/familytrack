@@ -25,6 +25,14 @@ type UsageEvent = {
   event_type: "foreground" | "background";
   event_at: string;
 };
+type LocationPoint = {
+  id: number;
+  device_id: string;
+  recorded_at: string;
+  latitude: number;
+  longitude: number;
+  accuracy_m: number | null;
+};
 
 const consentLabels = [
   ["location", "Live location"],
@@ -68,6 +76,8 @@ export default function App() {
   const [familyName, setFamilyName] = useState("");
   const [devices, setDevices] = useState<Device[]>([]);
   const [events, setEvents] = useState<UsageEvent[]>([]);
+  const [locations, setLocations] = useState<LocationPoint[]>([]);
+  const [mapDeviceId, setMapDeviceId] = useState("");
   const [pairingCode, setPairingCode] = useState("");
   const [pairingExpiry, setPairingExpiry] = useState("");
 
@@ -96,7 +106,7 @@ export default function App() {
   }, []);
 
   const loadFamilyData = useCallback(async (id: string) => {
-    const [deviceResult, eventResult] = await Promise.all([
+    const [deviceResult, eventResult, locationResult] = await Promise.all([
       supabase.from("devices")
         .select("id, device_name, is_online, sharing_enabled, location_permission, location_services_enabled, connectivity_state, battery_percent, battery_charging, last_seen_at, last_location_at")
         .eq("family_id", id)
@@ -107,11 +117,24 @@ export default function App() {
         .eq("family_id", id)
         .order("event_at", { ascending: false })
         .limit(30),
+      supabase.from("locations")
+        .select("id, device_id, recorded_at, latitude, longitude, accuracy_m")
+        .eq("family_id", id)
+        .order("recorded_at", { ascending: false })
+        .limit(250),
     ]);
     if (deviceResult.error) throw deviceResult.error;
     if (eventResult.error) throw eventResult.error;
+    if (locationResult.error) throw locationResult.error;
     setDevices((deviceResult.data ?? []) as Device[]);
     setEvents((eventResult.data ?? []) as UsageEvent[]);
+    setLocations((locationResult.data ?? []) as LocationPoint[]);
+    const nextLocations = (locationResult.data ?? []) as LocationPoint[];
+    if (nextLocations.length > 0) {
+      setMapDeviceId((current) => nextLocations.some((point) => point.device_id === current)
+        ? current
+        : nextLocations[0].device_id);
+    }
   }, []);
 
   useEffect(() => {
@@ -119,6 +142,7 @@ export default function App() {
       setFamilies([]);
       setDevices([]);
       setEvents([]);
+      setLocations([]);
       return;
     }
     loadFamilies().catch((reason) => setError(readableError(reason)));
@@ -138,6 +162,9 @@ export default function App() {
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "app_usage_events", filter: `family_id=eq.${familyId}` }, () => {
         loadFamilyData(familyId).catch((reason) => setError(readableError(reason)));
       })
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "locations", filter: `family_id=eq.${familyId}` }, () => {
+        loadFamilyData(familyId).catch((reason) => setError(readableError(reason)));
+      })
       .subscribe();
     return () => { void supabase.removeChannel(channel); };
   }, [familyId, loadFamilyData]);
@@ -149,6 +176,15 @@ export default function App() {
     }
     return latest;
   }, [events]);
+
+  const mapDevices = useMemo(
+    () => devices.filter((device) => locations.some((point) => point.device_id === device.id)),
+    [devices, locations],
+  );
+  const selectedLocation = useMemo(
+    () => locations.find((point) => point.device_id === mapDeviceId) ?? locations[0] ?? null,
+    [locations, mapDeviceId],
+  );
 
   async function handleAuth(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -292,6 +328,27 @@ export default function App() {
         <div><p className="eyebrow">ONE-TIME INVITATION</p><h2>Share this code with the device owner</h2><p className="muted">The owner must sign in on their Android phone, review the permissions and consent categories, then enter this code.</p></div>
         <div className="code-panel"><strong>{pairingCode}</strong><button className="secondary-button" onClick={() => navigator.clipboard.writeText(pairingCode)}>Copy code</button><small>Expires {formatDate(pairingExpiry)}</small></div>
       </section>}
+
+      <section className="location-panel">
+        <div className="location-panel-heading">
+          <div><p className="eyebrow">CONSENTED GPS UPDATES</p><h2>Location map</h2><p className="muted small-text">Only locations shared by a paired device owner appear here.</p></div>
+          {mapDevices.length > 0 && <label className="map-device-select">Device<select value={selectedLocation?.device_id ?? mapDevices[0].id} onChange={(event) => setMapDeviceId(event.target.value)}>{mapDevices.map((device) => <option key={device.id} value={device.id}>{device.device_name}</option>)}</select></label>}
+        </div>
+        {!selectedLocation ? <div className="map-empty"><h3>No location has been shared yet</h3><p className="muted">The device owner must grant location consent and press Start Location Sharing on their Android phone.</p></div> : <>
+          <iframe
+            className="location-map-frame"
+            title="Shared device location map"
+            loading="lazy"
+            referrerPolicy="no-referrer"
+            src={`https://www.openstreetmap.org/export/embed.html?bbox=${selectedLocation.longitude - 0.012},${selectedLocation.latitude - 0.012},${selectedLocation.longitude + 0.012},${selectedLocation.latitude + 0.012}&layer=mapnik&marker=${selectedLocation.latitude},${selectedLocation.longitude}`}
+          />
+          <div className="location-map-meta">
+            <span><strong>{mapDevices.find((device) => device.id === selectedLocation.device_id)?.device_name ?? "Device"}</strong><small>Last update: {formatDate(selectedLocation.recorded_at)}</small></span>
+            <span><strong>{selectedLocation.latitude.toFixed(5)}, {selectedLocation.longitude.toFixed(5)}</strong><small>Accuracy: {selectedLocation.accuracy_m == null ? "Not reported" : `±${Math.round(selectedLocation.accuracy_m)} m`}</small></span>
+            <a href={`https://www.openstreetmap.org/?mlat=${selectedLocation.latitude}&mlon=${selectedLocation.longitude}#map=16/${selectedLocation.latitude}/${selectedLocation.longitude}`} target="_blank" rel="noreferrer">Open full map ↗</a>
+          </div>
+        </>}
+      </section>
 
       <section className="section-heading"><div><p className="eyebrow">CONNECTED DEVICES</p><h2>{selectedFamily.name}</h2></div><span className="count-pill">{devices.length} devices</span></section>
       {devices.length === 0 ? <section className="empty-card compact-empty"><h3>No devices paired yet</h3><p className="muted">Create a one-time pairing code and let the device owner complete setup on their phone.</p></section> :
