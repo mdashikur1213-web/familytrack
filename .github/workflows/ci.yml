@@ -45,6 +45,9 @@ jobs:
         run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
       - name: Build Android debug APK
         run: gradle :app:assembleDebug --no-daemon
+        env:
+          SUPABASE_URL: https://upuboltfwbwzauqscnfj.supabase.co
+          SUPABASE_PUBLISHABLE_KEY: sb_publishable_9xbuSSco8skYZ8eGdDxsqg_LgpwMQrk
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
