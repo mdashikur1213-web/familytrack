@@ -7,6 +7,7 @@ import io.github.jan.supabase.functions.Functions
 import io.github.jan.supabase.functions.functions
 import io.github.jan.supabase.functions.invoke
 import io.github.jan.supabase.postgrest.Postgrest
+import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.rpc
 import kotlinx.serialization.Serializable
@@ -25,6 +26,14 @@ data class DeviceSharingParams(val p_device_id: String, val p_enabled: Boolean)
 data class PairingResult(
     val deviceId: String,
     val familyId: String,
+)
+
+@Serializable
+private data class SafetyAlertRecord(
+    val family_id: String,
+    val device_id: String,
+    val alert_type: String,
+    val message: String,
 )
 
 object FamilyTrackSupabase {
@@ -47,6 +56,18 @@ object FamilyTrackSupabase {
         client.postgrest.rpc(
             "set_device_sharing_state",
             DeviceSharingParams(p_device_id = deviceId, p_enabled = enabled)
+        )
+    }
+
+    suspend fun sendSos(deviceId: String, familyId: String) {
+        require(deviceId.isNotBlank() && familyId.isNotBlank()) { "Paired device details are missing." }
+        client.from("alerts").insert(
+            SafetyAlertRecord(
+                family_id = familyId,
+                device_id = deviceId,
+                alert_type = "sos",
+                message = "The device owner requested SOS assistance.",
+            )
         )
     }
 
