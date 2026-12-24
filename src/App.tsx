@@ -70,9 +70,6 @@ export default function App() {
   const [events, setEvents] = useState<UsageEvent[]>([]);
   const [pairingCode, setPairingCode] = useState("");
   const [pairingExpiry, setPairingExpiry] = useState("");
-  const [selectedCategories, setSelectedCategories] = useState<string[]>([
-    "location", "location_history", "device_status", "alerts", "safe_zones",
-  ]);
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
@@ -231,12 +228,6 @@ export default function App() {
     setPairingExpiry("");
   }
 
-  function toggleCategory(category: string) {
-    setSelectedCategories((current) => current.includes(category)
-      ? current.filter((item) => item !== category)
-      : [...current, category]);
-  }
-
   if (authLoading) return <main className="center-screen"><div className="loader" />Loading FamilyTrack…</main>;
 
   if (!isSupabaseConfigured) {
@@ -318,7 +309,7 @@ export default function App() {
 
       <section className="lower-grid">
         <article className="panel"><p className="eyebrow">PAIRING & CONSENT</p><h3>What the device owner chooses to share</h3><p className="muted small-text">These are the categories shown in the Android consent screen. The owner makes the final selection on their device.</p>
-          <div className="consent-list">{consentLabels.map(([value, label]) => <label key={value} className="consent-item"><input type="checkbox" checked={selectedCategories.includes(value)} onChange={() => toggleCategory(value)} /><span>{label}</span></label>)}</div>
+          <div className="consent-list">{consentLabels.map(([value, label]) => <div key={value} className="consent-item"><span className="consent-bullet">•</span><span>{label}</span></div>)}</div>
           <p className="helper-text">The administrator cannot grant these permissions on the owner's behalf.</p>
         </article>
         <article className="panel"><p className="eyebrow">APP ACTIVITY</p><h3>Shared app usage</h3>{events.length === 0 ? <p className="muted small-text">No app-usage events have been shared yet. App usage remains optional and requires the device owner to enable Usage Access.</p> : <div className="event-list">{events.slice(0, 8).map((event) => <div className="event-row" key={event.id}><div><strong>{event.app_label || event.package_name}</strong><small>{event.event_type === "foreground" ? "App opened" : "App left foreground"}</small></div><time>{formatDate(event.event_at)}</time></div>)}</div>}</article>
