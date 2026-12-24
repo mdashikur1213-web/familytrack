@@ -1,6 +1,6 @@
 # FamilyTrack Android app
 
-The initial native Android project uses Kotlin, Jetpack Compose and the Supabase Kotlin client.
+The native Android app uses Kotlin, Jetpack Compose and the Supabase Kotlin client.
 
 ## Local setup
 
@@ -16,25 +16,39 @@ The initial native Android project uses Kotlin, Jetpack Compose and the Supabase
 
 Only the Supabase publishable key belongs in the Android client. Never put a secret/service-role key or database password in the APK or repository.
 
-## Included in this scaffold
+## Included
 
 - Email/password sign-in and account creation.
-- Consent categories shown separately before pairing.
-- One-time pairing redemption through the authenticated `device-pairing` Edge Function.
-- Paired device and consent categories saved locally and restored only for the same signed-in owner.
-- Explicit Usage Access settings handoff.
-- Owner-triggered upload of recent foreground/background app events when `app_usage` consent and Usage Access are both present.
+- Separate consent choices for live location, location history, device status, alerts, safe zones, screen events and app usage.
+- One-time pairing through the authenticated `device-pairing` Edge Function.
+- Device and consent state saved locally and restored only for the same signed-in owner.
+- Optional app usage sync, manually triggered by the device owner, after `app_usage` consent and Android Usage Access are both enabled.
+- Foreground/background app transition events only. No app content, notifications, messages, passwords, typed text or screen contents.
+- Owner-started location sharing using an Android location foreground service.
+- Ongoing notification while location sharing is active, with a Stop action.
+- In-app Start and Stop controls.
+- Location upload with timestamp, latitude, longitude and available accuracy/movement metadata.
+- Web dashboard map showing the latest location shared by each selected device and recent location updates.
+
+## Location permissions and behavior
+
+- The device owner must select `location` or `location_history` consent during pairing.
+- The owner must press **Start Location Sharing** in the paired Android app.
+- Android asks for approximate or precise location permission. The app does not request background location permission. The service is started while the app is visible and continues with a persistent foreground-service notification.
+- Android 13 and later also require notification permission for the visible sharing flow.
+- Location updates are requested approximately every 60 seconds or after 25 metres of movement. Actual availability, accuracy and timing depend on Android, device hardware, network and battery settings.
+- The notification includes a Stop action. The app also has an in-app Stop control.
+- Pairing never starts location sharing automatically. No location is collected until the owner starts it.
+- If permission is revoked or the location provider is unavailable, collection may stop. The owner can reopen the app, check permissions and start again.
+- The app does not silently restart location sharing after the service stops or the device reboots.
 
 ## Consent and Android limits
 
 - Usage Access is a special Android setting controlled by the device owner. The app must not enable it silently.
-- App usage is optional and separate from location sharing.
-- Pairing does not start location sharing, background collection or a monitoring service.
-- Live/background location requires a separate visible opt-in flow, runtime location permission and a foreground service with an ongoing notification. These are not yet implemented.
-- Usage Access can reveal foreground app package events, not app contents, messages, passwords, typed text or screen contents.
-- App usage sync is manual in this build. It reads up to the latest 24 hours on first sync, then events since the previous successful sync, and uploads a maximum of 1,000 events per tap. It does not run silently in the background.
-- The device owner must be able to pause or revoke sharing in the completed app.
+- App usage sync is manual in this build. It does not run silently in the background.
+- Live location sharing is visibly indicated by an ongoing notification and can be stopped by the device owner.
+- The owner must be able to pause or revoke sharing. Revoking consent should be done through a new explicit consent flow; a revoked consent record must not be reactivated.
 
-## Current status
+## Verification status
 
-This is a starter implementation, not a release APK. It has not yet been compiled or tested on a physical Android device. The next milestones are to validate Gradle, Auth, Pairing and the app-usage sync on a test device, then add consent-aware visible location sharing.
+This is a development build, not a release APK. The Android and web builds have not yet been confirmed by CI, and Auth, pairing, location permission, GPS upload and map display still require end-to-end tests on a physical Android device. The repository CI workflow now attempts both web and Android builds on pushes and pull requests.
