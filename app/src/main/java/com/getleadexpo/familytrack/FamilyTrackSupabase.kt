@@ -111,7 +111,7 @@ object FamilyTrackSupabase {
                 put("device_id", deviceId)
             }
         )
-        val payload = runCatching { Json.parseToJsonElement(response.decodeToString()).jsonObject }
+        val payload = runCatching { Json.parseToJsonElement(response.bodyAsText()).jsonObject }
             .getOrElse { throw IllegalStateException("The consent service returned an unreadable response.") }
         require(payload["consent_revoked"]?.jsonPrimitive?.contentOrNull == "true") {
             payload["error"]?.jsonPrimitive?.contentOrNull
@@ -137,7 +137,7 @@ object FamilyTrackSupabase {
                 })
             }
         )
-        val payload = runCatching { Json.parseToJsonElement(response.decodeToString()).jsonObject }
+        val payload = runCatching { Json.parseToJsonElement(response.bodyAsText()).jsonObject }
             .getOrElse { throw IllegalStateException("The pairing service returned an unreadable response.") }
         val paired = payload["paired"]?.jsonPrimitive?.contentOrNull == "true"
         val deviceId = payload["device_id"]?.jsonPrimitive?.contentOrNull
