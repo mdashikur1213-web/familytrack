@@ -23,9 +23,9 @@ Only the Supabase publishable key belongs in the Android client. Never put a sec
 - Separate owner consent choices for live location, location history, device status, alerts, safe zones, screen events and app usage. All categories are opt-in and disabled by default.
 - Pairing and consent state saved locally and restored only for the same signed-in owner.
 - Owner-initiated full consent revocation. It pauses sharing, revokes the consent record, marks the device revoked on the server and clears the local pairing. A new family invitation is required to pair again.
-- Manual app foreground/background event sync after `app_usage` consent and Android Usage Access.
-- Manual screen on/off event sync after `screen_events` consent and Android Usage Access (Android 9/API 28 or later).
-- Manual battery, charging, location permission, location-services and network status sync after `device_status` consent.
+- Automatic periodic app foreground/background event sync after `app_usage` consent and Android Usage Access (WorkManager, minimum 15-minute interval).
+- Automatic periodic screen on/off event sync after `screen_events` consent and Android Usage Access (Android 9/API 28 or later).
+- Automatic periodic battery, charging, location permission, location-services and network status sync after `device_status` consent (WorkManager, minimum 15-minute interval).
 - Owner-confirmed SOS alert after `alerts` consent. It appears in the family dashboard; it does not call emergency services.
 - Owner-started location sharing using an Android location foreground service.
 - Ongoing notification while location sharing is active, with a Stop action.
@@ -42,12 +42,12 @@ Only the Supabase publishable key belongs in the Android client. Never put a sec
 - The notification includes a Stop action. The app also has an in-app Stop control.
 - Pairing never starts location sharing automatically. No location is collected until the owner starts it.
 - If permission is revoked or the location provider is unavailable, collection may stop. The owner can reopen the app, check permissions and start again.
-- The app does not silently restart location sharing after the service stops or the device reboots.
+- Location sharing remains a separate, visible foreground service started by the device owner. Android may stop or restrict it after reboot, force-stop, permission changes or battery-management actions; the owner may need to reopen the app and start sharing again.
 
 ## Consent and Android limits
 
 - Usage Access is a special Android setting controlled by the device owner. The app must not enable it silently.
-- App usage, screen events and device status sync are manual in this build. They do not run silently in the background.
+- App usage, screen events and device status are scheduled in the background with WorkManager after pairing. Android may defer work due to Doze, battery optimization, force-stop, connectivity or OEM restrictions; the app does not promise exact 15-minute delivery.
 - Safe-zone alerts require both `safe_zones` consent and active location sharing. The first location fix initializes the inside/outside state; alerts are sent for later transitions.
 - SOS alerts require `alerts` consent and must be confirmed by the device owner. FamilyTrack does not contact emergency services.
 - Location sharing is visibly indicated by an ongoing notification and can be stopped by the device owner.
