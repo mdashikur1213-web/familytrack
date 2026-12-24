@@ -50,6 +50,23 @@ object FamilyTrackSupabase {
         )
     }
 
+    suspend fun revokeConsent(deviceId: String) {
+        require(deviceId.isNotBlank()) { "Paired device ID is missing." }
+        val response = client.functions.invoke(
+            function = "device-pairing",
+            body = buildJsonObject {
+                put("action", "revoke")
+                put("device_id", deviceId)
+            }
+        )
+        val payload = runCatching { Json.parseToJsonElement(response.decodeToString()).jsonObject }
+            .getOrElse { throw IllegalStateException("The consent service returned an unreadable response.") }
+        require(payload["consent_revoked"]?.jsonPrimitive?.contentOrNull == "true") {
+            payload["error"]?.jsonPrimitive?.contentOrNull
+                ?: "Consent revocation could not be confirmed. Try again."
+        }
+    }
+
     suspend fun redeemPairing(code: String, deviceName: String, categories: List<String>): PairingResult {
         require(isConfigured) { "Supabase is not configured. Add project URL and publishable key to local.properties." }
         require(code.filter { it.isLetterOrDigit() }.length == 12) { "Enter the 12-character pairing code." }
