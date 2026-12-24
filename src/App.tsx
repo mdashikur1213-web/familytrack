@@ -1,0 +1,329 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import type { FormEvent } from "react";
+import type { Session } from "@supabase/supabase-js";
+import { isSupabaseConfigured, supabase } from "./lib/supabase";
+
+type Family = { id: string; name: string; created_at: string };
+type Device = {
+  id: string;
+  device_name: string;
+  is_online: boolean;
+  sharing_enabled: boolean;
+  location_permission: string;
+  location_services_enabled: boolean | null;
+  connectivity_state: string;
+  battery_percent: number | null;
+  battery_charging: boolean | null;
+  last_seen_at: string | null;
+  last_location_at: string | null;
+};
+type UsageEvent = {
+  id: number;
+  device_id: string;
+  app_label: string | null;
+  package_name: string;
+  event_type: "foreground" | "background";
+  event_at: string;
+};
+
+const consentLabels = [
+  ["location", "Live location"],
+  ["location_history", "Location history"],
+  ["device_status", "Battery and device status"],
+  ["app_usage", "App usage and foreground app"],
+  ["screen_events", "Screen on/off events"],
+  ["alerts", "Safety alerts"],
+  ["safe_zones", "Safe zones"],
+] as const;
+
+function readableError(error: unknown) {
+  return error instanceof Error ? error.message : "Something went wrong. Please try again.";
+}
+
+function formatDate(value: string | null) {
+  if (!value) return "Not reported yet";
+  return new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
+}
+
+function durationSince(value: string) {
+  const minutes = Math.max(0, Math.floor((Date.now() - new Date(value).getTime()) / 60000));
+  if (minutes < 1) return "Just now";
+  if (minutes < 60) return `${minutes} min ago`;
+  const hours = Math.floor(minutes / 60);
+  return `${hours}h ${minutes % 60}m ago`;
+}
+
+export default function App() {
+  const [session, setSession] = useState<Session | null>(null);
+  const [authLoading, setAuthLoading] = useState(true);
+  const [authMode, setAuthMode] = useState<"login" | "signup" | "reset">("login");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [authMessage, setAuthMessage] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  const [families, setFamilies] = useState<Family[]>([]);
+  const [familyId, setFamilyId] = useState("");
+  const [familyName, setFamilyName] = useState("");
+  const [devices, setDevices] = useState<Device[]>([]);
+  const [events, setEvents] = useState<UsageEvent[]>([]);
+  const [pairingCode, setPairingCode] = useState("");
+  const [pairingExpiry, setPairingExpiry] = useState("");
+  const [selectedCategories, setSelectedCategories] = useState<string[]>([
+    "location", "location_history", "device_status", "alerts", "safe_zones",
+  ]);
+
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data }) => {
+      setSession(data.session);
+      setAuthLoading(false);
+    });
+    const { data } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+      setSession(nextSession);
+    });
+    return () => data.subscription.unsubscribe();
+  }, []);
+
+  const loadFamilies = useCallback(async () => {
+    const { data, error: queryError } = await supabase
+      .from("families")
+      .select("id, name, created_at")
+      .order("created_at", { ascending: true });
+    if (queryError) throw queryError;
+    const nextFamilies = (data ?? []) as Family[];
+    setFamilies(nextFamilies);
+    setFamilyId((current) => nextFamilies.some((family) => family.id === current)
+      ? current
+      : nextFamilies[0]?.id ?? "");
+  }, []);
+
+  const loadFamilyData = useCallback(async (id: string) => {
+    const [deviceResult, eventResult] = await Promise.all([
+      supabase.from("devices")
+        .select("id, device_name, is_online, sharing_enabled, location_permission, location_services_enabled, connectivity_state, battery_percent, battery_charging, last_seen_at, last_location_at")
+        .eq("family_id", id)
+        .is("revoked_at", null)
+        .order("created_at", { ascending: false }),
+      supabase.from("app_usage_events")
+        .select("id, device_id, app_label, package_name, event_type, event_at")
+        .eq("family_id", id)
+        .order("event_at", { ascending: false })
+        .limit(30),
+    ]);
+    if (deviceResult.error) throw deviceResult.error;
+    if (eventResult.error) throw eventResult.error;
+    setDevices((deviceResult.data ?? []) as Device[]);
+    setEvents((eventResult.data ?? []) as UsageEvent[]);
+  }, []);
+
+  useEffect(() => {
+    if (!session) {
+      setFamilies([]);
+      setDevices([]);
+      setEvents([]);
+      return;
+    }
+    loadFamilies().catch((reason) => setError(readableError(reason)));
+  }, [session, loadFamilies]);
+
+  useEffect(() => {
+    if (!familyId) {
+      setDevices([]);
+      setEvents([]);
+      return;
+    }
+    loadFamilyData(familyId).catch((reason) => setError(readableError(reason)));
+    const channel = supabase.channel(`family-dashboard-${familyId}`)
+      .on("postgres_changes", { event: "*", schema: "public", table: "devices", filter: `family_id=eq.${familyId}` }, () => {
+        loadFamilyData(familyId).catch((reason) => setError(readableError(reason)));
+      })
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "app_usage_events", filter: `family_id=eq.${familyId}` }, () => {
+        loadFamilyData(familyId).catch((reason) => setError(readableError(reason)));
+      })
+      .subscribe();
+    return () => { void supabase.removeChannel(channel); };
+  }, [familyId, loadFamilyData]);
+
+  const latestByDevice = useMemo(() => {
+    const latest = new Map<string, UsageEvent>();
+    for (const event of events) {
+      if (!latest.has(event.device_id)) latest.set(event.device_id, event);
+    }
+    return latest;
+  }, [events]);
+
+  async function handleAuth(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy(true);
+    setError("");
+    setAuthMessage("");
+    try {
+      if (authMode === "signup") {
+        const { data, error: authError } = await supabase.auth.signUp({ email, password });
+        if (authError) throw authError;
+        setAuthMessage(data.session
+          ? "Account created. You are signed in."
+          : "Account created. Check your email to confirm your address, then sign in.");
+      } else if (authMode === "reset") {
+        const { error: authError } = await supabase.auth.resetPasswordForEmail(email, {
+          redirectTo: window.location.origin,
+        });
+        if (authError) throw authError;
+        setAuthMessage("If an account exists for this email, a password reset link has been sent.");
+      } else {
+        const { error: authError } = await supabase.auth.signInWithPassword({ email, password });
+        if (authError) throw authError;
+      }
+    } catch (reason) {
+      setError(readableError(reason));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function createFamily(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!familyName.trim()) return;
+    setBusy(true);
+    setError("");
+    try {
+      const { data, error: insertError } = await supabase
+        .from("families")
+        .insert({ name: familyName.trim() })
+        .select("id, name, created_at")
+        .single();
+      if (insertError) throw insertError;
+      const created = data as Family;
+      setFamilies((current) => [...current, created]);
+      setFamilyId(created.id);
+      setFamilyName("");
+    } catch (reason) {
+      setError(readableError(reason));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function createPairingCode() {
+    if (!familyId) return;
+    setBusy(true);
+    setError("");
+    setPairingCode("");
+    try {
+      const { data, error: functionError } = await supabase.functions.invoke("device-pairing", {
+        body: { action: "create", family_id: familyId },
+      });
+      if (functionError) throw functionError;
+      if (!data?.pairing_code || !data?.expires_at) throw new Error("The server returned an incomplete pairing invitation.");
+      setPairingCode(data.pairing_code);
+      setPairingExpiry(data.expires_at);
+    } catch (reason) {
+      setError(readableError(reason));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function signOut() {
+    await supabase.auth.signOut();
+    setPairingCode("");
+    setPairingExpiry("");
+  }
+
+  function toggleCategory(category: string) {
+    setSelectedCategories((current) => current.includes(category)
+      ? current.filter((item) => item !== category)
+      : [...current, category]);
+  }
+
+  if (authLoading) return <main className="center-screen"><div className="loader" />Loading FamilyTrack…</main>;
+
+  if (!isSupabaseConfigured) {
+    return <main className="center-screen"><section className="auth-card">
+      <div className="brand-mark">FT</div><h1>Connect FamilyTrack</h1>
+      <p className="muted">Add the Supabase URL and publishable key to your local <code>.env</code> file.</p>
+      <pre>VITE_SUPABASE_URL=…{"\n"}VITE_SUPABASE_PUBLISHABLE_KEY=…</pre>
+    </section></main>;
+  }
+
+  if (!session) {
+    return <main className="center-screen">
+      <section className="auth-card">
+        <div className="brand-mark">FT</div>
+        <p className="eyebrow">FAMILY SAFETY, WITH CONSENT</p>
+        <h1>{authMode === "signup" ? "Create your account" : authMode === "reset" ? "Reset password" : "Welcome back"}</h1>
+        <p className="muted">Sign in to manage your family devices and safety settings.</p>
+        <form onSubmit={handleAuth} className="form-stack">
+          <label>Email address<input type="email" autoComplete="email" required value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@example.com" /></label>
+          {authMode !== "reset" && <label>Password<input type="password" autoComplete={authMode === "signup" ? "new-password" : "current-password"} minLength={8} required value={password} onChange={(event) => setPassword(event.target.value)} placeholder="At least 8 characters" /></label>}
+          <button className="primary-button" disabled={busy}>{busy ? "Please wait…" : authMode === "signup" ? "Create account" : authMode === "reset" ? "Send reset link" : "Sign in"}</button>
+        </form>
+        {authMessage && <p className="notice success">{authMessage}</p>}
+        {error && <p className="notice error">{error}</p>}
+        <div className="auth-links">
+          {authMode !== "login" && <button className="text-button" onClick={() => { setAuthMode("login"); setError(""); setAuthMessage(""); }}>Back to sign in</button>}
+          {authMode === "login" && <><button className="text-button" onClick={() => setAuthMode("signup")}>Create account</button><button className="text-button" onClick={() => setAuthMode("reset")}>Forgot password?</button></>}
+        </div>
+      </section>
+    </main>;
+  }
+
+  const selectedFamily = families.find((family) => family.id === familyId);
+
+  return <main className="app-shell">
+    <header className="topbar">
+      <div className="brand"><div className="brand-mark small">FT</div><span>FamilyTrack</span></div>
+      <div className="account-area"><span className="account-email">{session.user.email}</span><button className="secondary-button compact" onClick={signOut}>Sign out</button></div>
+    </header>
+
+    <section className="welcome-row">
+      <div><p className="eyebrow">FAMILY DASHBOARD</p><h1>Your family, connected.</h1><p className="muted">Manage paired devices and the safety data each device owner has chosen to share.</p></div>
+      <span className="privacy-pill"><span className="dot" /> Consent-based sharing</span>
+    </section>
+
+    {error && <p className="notice error">{error}</p>}
+
+    {families.length > 0 && <section className="toolbar-card">
+      <div><label htmlFor="family-select">Active family</label><select id="family-select" value={familyId} onChange={(event) => { setFamilyId(event.target.value); setPairingCode(""); }}><option value="">Choose family</option>{families.map((family) => <option key={family.id} value={family.id}>{family.name}</option>)}</select></div>
+      <div className="toolbar-actions"><button className="secondary-button" onClick={() => loadFamilies().catch((reason) => setError(readableError(reason)))}>Refresh</button><button className="primary-button" disabled={!familyId || busy} onClick={createPairingCode}>{busy ? "Working…" : "Create pairing code"}</button></div>
+    </section>}
+
+    {families.length === 0 && <section className="empty-card">
+      <div className="empty-icon">⌂</div><h2>Create your first family</h2><p className="muted">A family space lets you invite a device owner to connect after reviewing and accepting the sharing options.</p>
+      <form className="inline-form" onSubmit={createFamily}><input value={familyName} onChange={(event) => setFamilyName(event.target.value)} maxLength={120} placeholder="e.g. Rahman Family" required /><button className="primary-button" disabled={busy}>Create family</button></form>
+    </section>}
+
+    {families.length > 0 && !familyId && <section className="empty-card"><h2>Select a family</h2><p className="muted">Choose a family space to view its paired devices.</p></section>}
+
+    {selectedFamily && <>
+      {pairingCode && <section className="pairing-card">
+        <div><p className="eyebrow">ONE-TIME INVITATION</p><h2>Share this code with the device owner</h2><p className="muted">The owner must sign in on their Android phone, review the permissions and consent categories, then enter this code.</p></div>
+        <div className="code-panel"><strong>{pairingCode}</strong><button className="secondary-button" onClick={() => navigator.clipboard.writeText(pairingCode)}>Copy code</button><small>Expires {formatDate(pairingExpiry)}</small></div>
+      </section>}
+
+      <section className="section-heading"><div><p className="eyebrow">CONNECTED DEVICES</p><h2>{selectedFamily.name}</h2></div><span className="count-pill">{devices.length} devices</span></section>
+      {devices.length === 0 ? <section className="empty-card compact-empty"><h3>No devices paired yet</h3><p className="muted">Create a one-time pairing code and let the device owner complete setup on their phone.</p></section> :
+        <section className="device-grid">{devices.map((device) => {
+          const latest = latestByDevice.get(device.id);
+          return <article className="device-card" key={device.id}>
+            <div className="device-card-top"><div className="device-icon">▣</div><span className={device.is_online ? "status online" : "status offline"}><i />{device.is_online ? "Online" : "Offline"}</span></div>
+            <h3>{device.device_name}</h3><p className="muted small-text">Android device</p>
+            <div className="device-stats"><div><span>Sharing</span><strong>{device.sharing_enabled ? "On" : "Paused"}</strong></div><div><span>Battery</span><strong>{device.battery_percent == null ? "—" : `${device.battery_percent}%`}{device.battery_charging ? " ⚡" : ""}</strong></div><div><span>Location permission</span><strong>{device.location_permission}</strong></div><div><span>GPS services</span><strong>{device.location_services_enabled == null ? "Unknown" : device.location_services_enabled ? "On" : "Off"}</strong></div></div>
+            <div className="device-footer"><span>Last seen</span><strong>{formatDate(device.last_seen_at)}</strong></div>
+            <div className="device-footer"><span>Last location</span><strong>{formatDate(device.last_location_at)}</strong></div>
+            {latest && <div className="activity-preview"><span>Latest shared app event</span><strong>{latest.app_label || latest.package_name}</strong><small>{latest.event_type === "foreground" ? "Opened" : "Left app"} · {durationSince(latest.event_at)}</small></div>}
+          </article>;
+        })}</section>}
+
+      <section className="lower-grid">
+        <article className="panel"><p className="eyebrow">PAIRING & CONSENT</p><h3>What the device owner chooses to share</h3><p className="muted small-text">These are the categories shown in the Android consent screen. The owner makes the final selection on their device.</p>
+          <div className="consent-list">{consentLabels.map(([value, label]) => <label key={value} className="consent-item"><input type="checkbox" checked={selectedCategories.includes(value)} onChange={() => toggleCategory(value)} /><span>{label}</span></label>)}</div>
+          <p className="helper-text">The administrator cannot grant these permissions on the owner's behalf.</p>
+        </article>
+        <article className="panel"><p className="eyebrow">APP ACTIVITY</p><h3>Shared app usage</h3>{events.length === 0 ? <p className="muted small-text">No app-usage events have been shared yet. App usage remains optional and requires the device owner to enable Usage Access.</p> : <div className="event-list">{events.slice(0, 8).map((event) => <div className="event-row" key={event.id}><div><strong>{event.app_label || event.package_name}</strong><small>{event.event_type === "foreground" ? "App opened" : "App left foreground"}</small></div><time>{formatDate(event.event_at)}</time></div>)}</div>}</article>
+      </section>
+    </>}
+    <footer className="footer-note">FamilyTrack only displays information shared through the device owner's active consent. It does not collect screen contents, messages, passwords or keystrokes.</footer>
+  </main>;
+}
