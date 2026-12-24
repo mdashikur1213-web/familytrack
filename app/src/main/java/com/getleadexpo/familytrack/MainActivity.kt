@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
@@ -65,6 +66,7 @@ private fun FamilyTrackApp() {
     var deviceName by remember { mutableStateOf("My Android phone") }
     var message by remember { mutableStateOf("") }
     var error by remember { mutableStateOf("") }
+    var showSosConfirmation by remember { mutableStateOf(false) }
     var ownerConsent by remember { mutableStateOf(false) }
     var location by remember { mutableStateOf(false) }
     var locationHistory by remember { mutableStateOf(false) }
@@ -374,6 +376,46 @@ private fun FamilyTrackApp() {
                     }
                 }
             ) { Text("Revoke all sharing consent") }
+
+            if ("alerts" in savedCategories) {
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Emergency SOS", fontWeight = FontWeight.SemiBold)
+                        Text("Send an SOS alert to the family dashboard. This sends an alert only; it does not call emergency services.")
+                        Button(
+                            enabled = !busy,
+                            modifier = Modifier.fillMaxWidth(),
+                            onClick = { showSosConfirmation = true }
+                        ) { Text("Send SOS alert") }
+                    }
+                }
+                if (showSosConfirmation) {
+                    AlertDialog(
+                        onDismissRequest = { showSosConfirmation = false },
+                        title = { Text("Send an SOS alert?") },
+                        text = { Text("Your family dashboard will receive an emergency alert from this paired device. FamilyTrack does not contact emergency services.") },
+                        confirmButton = {
+                            TextButton(onClick = {
+                                showSosConfirmation = false
+                                launchTask {
+                                    val prefs = context.getSharedPreferences("familytrack_device", Context.MODE_PRIVATE)
+                                    val deviceId = prefs.getString("device_id", null)
+                                        ?: error("Paired device ID is missing.")
+                                    val familyId = prefs.getString("family_id", null)
+                                        ?: error("Family ID is missing.")
+                                    FamilyTrackSupabase.sendSos(deviceId, familyId)
+                                    message = "SOS alert sent to your family dashboard."
+                                }
+                            }) { Text("Send SOS") }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { showSosConfirmation = false }) { Text("Cancel") }
+                        }
+                    )
+                }
+            } else {
+                Text("SOS is unavailable because Safety Alerts consent was not granted.")
+            }
 
             Text("You can sign out at any time. Sharing controls remain owner-controlled.")
             Button(onClick = {
