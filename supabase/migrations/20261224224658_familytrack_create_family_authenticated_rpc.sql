@@ -1,7 +1,7 @@
 create or replace function public.create_family(p_name text)
 returns table (id uuid, name text, created_at timestamptz)
 language plpgsql
-security definer
+security invoker
 set search_path = ''
 as $$
 declare
