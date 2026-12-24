@@ -44,5 +44,15 @@
 - Review Supabase Auth redirect URLs and allowed origins before launch.
 - Do not apply migrations to production until the schema and policies have been reviewed and approved.
 
+## Current implementation status
+
+- All 11 public tables have RLS enabled. Current Supabase security/performance/health advisor checks report no warning-level findings.
+- Pairing invitations expire after 10 minutes, are single-use, and are stored as SHA-256 hashes. Family admins can create at most five invitations per 15 minutes. Invalid-code redemption throttling remains a release hardening task.
+- Device identity and consent categories are encrypted with AES-GCM using an Android Keystore key. Android app backup is disabled so encrypted local state is not restored without its device key.
+- Consent revocation pauses sharing, revokes the consent record and marks the device revoked.
+- All 15 applied database migrations are source-controlled with filenames matching the live migration history.
+
+Before production release, add automated RLS/authorization tests, a documented and tested data-retention/deletion workflow, production Auth redirect/origin configuration, release signing and physical-device tests. The current Android app is a debug build and some status/activity sync actions are manual.
+
 ## Not in scope
 Private messages, calls, passwords, keystrokes, screen contents, notification contents, hidden tracking, bypassing permissions, disabling uninstall, or monitoring a person without their informed and revocable consent.
