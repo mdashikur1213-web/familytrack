@@ -82,7 +82,7 @@ private fun FamilyTrackApp() {
 
     LaunchedEffect(Unit) {
         signedIn = runCatching {
-            FamilyTrackSupabase.client.gotrue.currentSessionOrNull() != null
+            FamilyTrackSupabase.client.auth.currentSessionOrNull() != null
         }.getOrDefault(false)
     }
 
@@ -108,7 +108,7 @@ private fun FamilyTrackApp() {
                 modifier = Modifier.fillMaxWidth(),
                 onClick = {
                     launchTask {
-                        FamilyTrackSupabase.client.gotrue.loginWith(io.github.jan.supabase.auth.providers.Email) {
+                        FamilyTrackSupabase.client.auth.signInWith(io.github.jan.supabase.auth.providers.builtin.Email) {
                             this.email = email.trim()
                             this.password = password
                         }
@@ -121,7 +121,7 @@ private fun FamilyTrackApp() {
                 modifier = Modifier.fillMaxWidth(),
                 onClick = {
                     launchTask {
-                        FamilyTrackSupabase.client.gotrue.signUpWith(io.github.jan.supabase.auth.providers.Email) {
+                        FamilyTrackSupabase.client.auth.signUpWith(io.github.jan.supabase.auth.providers.builtin.Email) {
                             this.email = email.trim()
                             this.password = password
                         }
@@ -182,7 +182,7 @@ private fun FamilyTrackApp() {
             ) { Text(if (busy) "Connecting…" else "Accept consent and pair") }
             TextButton(onClick = {
                 launchTask {
-                    FamilyTrackSupabase.client.gotrue.signOut()
+                    FamilyTrackSupabase.client.auth.signOut()
                     signedIn = false
                 }
             }) { Text("Sign out") }
