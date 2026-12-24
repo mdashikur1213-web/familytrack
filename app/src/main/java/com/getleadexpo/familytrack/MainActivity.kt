@@ -128,6 +128,7 @@ private fun FamilyTrackApp() {
         paired = !sessionUserId.isNullOrBlank() &&
             sessionUserId == savedOwnerId &&
             !savedDeviceId.isNullOrBlank()
+        if (paired) FamilyTrackBackgroundSync.schedule(context)
         locationSharing = LocationSharingService.isRunning
         locationPermission = hasLocationPermission(context)
         notificationPermission = hasNotificationPermission(context)
@@ -237,6 +238,7 @@ private fun FamilyTrackApp() {
                         SecureDeviceStorage.putString(context, "device_id", result.deviceId)
                         SecureDeviceStorage.putString(context, "family_id", result.familyId)
                         SecureDeviceStorage.putStringSet(context, "consent_categories", categories.toSet())
+                        FamilyTrackBackgroundSync.schedule(context)
                         paired = true
                         message = "Phone paired. Sharing has not started. Your pairing is saved on this phone. Location collection requires a separate visible start action and Android location permission."
                     }
@@ -418,6 +420,7 @@ private fun FamilyTrackApp() {
                             ?: error("Paired device ID is missing. Sign in again.")
                         FamilyTrackSupabase.revokeConsent(deviceId)
                         context.stopService(Intent(context, LocationSharingService::class.java))
+                        FamilyTrackBackgroundSync.cancel(context)
                         SecureDeviceStorage.clearPairing(context)
                         context.getSharedPreferences("familytrack_device", Context.MODE_PRIVATE)
                             .edit().putBoolean("location_sharing_active", false).apply()
