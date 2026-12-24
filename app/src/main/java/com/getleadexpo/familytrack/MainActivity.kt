@@ -350,6 +350,31 @@ private fun FamilyTrackApp() {
                 Text("App Usage was not included in the consent you granted. No app usage events will be collected.")
             }
 
+            OutlinedButton(
+                enabled = !busy,
+                modifier = Modifier.fillMaxWidth(),
+                onClick = {
+                    launchTask {
+                        val prefs = context.getSharedPreferences("familytrack_device", Context.MODE_PRIVATE)
+                        val deviceId = prefs.getString("device_id", null)
+                            ?: error("Paired device ID is missing. Sign in again.")
+                        FamilyTrackSupabase.revokeConsent(deviceId)
+                        context.stopService(Intent(context, LocationSharingService::class.java))
+                        prefs.edit()
+                            .remove("owner_user_id")
+                            .remove("device_id")
+                            .remove("family_id")
+                            .remove("consent_categories")
+                            .putBoolean("location_sharing_active", false)
+                            .apply()
+                        paired = false
+                        locationSharing = false
+                        ownerConsent = false
+                        message = "All sharing consent has been revoked. This phone is unpaired and collection is stopped. A new family invitation is required to pair again."
+                    }
+                }
+            ) { Text("Revoke all sharing consent") }
+
             Text("You can sign out at any time. Sharing controls remain owner-controlled.")
             Button(onClick = {
                 launchTask {
