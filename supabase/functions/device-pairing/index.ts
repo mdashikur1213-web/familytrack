@@ -69,6 +69,20 @@ export default {
         return json({ error: "You are not an active admin of this family" }, 403);
       }
 
+      const windowStart = new Date(Date.now() - 15 * 60 * 1000).toISOString();
+      const { count: recentInvitations, error: rateLimitError } = await ctx.supabaseAdmin
+        .from("device_pairing_codes")
+        .select("id", { count: "exact", head: true })
+        .eq("created_by", userId)
+        .gte("created_at", windowStart);
+
+      if (rateLimitError) {
+        return json({ error: "Could not verify pairing invitation limits. Try again shortly." }, 503);
+      }
+      if ((recentInvitations ?? 0) >= 5) {
+        return json({ error: "Pairing invitation limit reached. Try again in 15 minutes." }, 429);
+      }
+
       const rawCode = generateCode();
       const codeHash = await sha256(rawCode);
       const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
