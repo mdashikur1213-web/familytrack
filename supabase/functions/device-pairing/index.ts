@@ -1,0 +1,142 @@
+import { withSupabase } from "npm:@supabase/server@1";
+
+const CONSENT_VERSION = "2026-12-25-v1";
+const ALLOWED_CATEGORIES = new Set([
+  "location",
+  "location_history",
+  "app_usage",
+  "screen_events",
+  "device_status",
+  "alerts",
+  "safe_zones",
+]);
+const ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+function json(data: unknown, status = 200) {
+  return Response.json(data, { status });
+}
+
+function normalizeCode(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const normalized = value.toUpperCase().replace(/[^A-Z0-9]/g, "");
+  return /^[A-HJ-NP-Z2-9]{12}$/.test(normalized) ? normalized : null;
+}
+
+async function sha256(value: string): Promise<string> {
+  const bytes = new TextEncoder().encode(value);
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  return Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+function generateCode(): string {
+  const random = crypto.getRandomValues(new Uint8Array(12));
+  const raw = Array.from(random, (b) => ALPHABET[b & 31]).join("");
+  return raw.match(/.{1,4}/g)!.join("-");
+}
+
+export default {
+  fetch: withSupabase({ auth: "user" }, async (req, ctx) => {
+    if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
+
+    const userId = ctx.userClaims?.sub;
+    if (!userId) return json({ error: "Authentication required" }, 401);
+
+    let body: Record<string, unknown>;
+    try {
+      body = await req.json();
+    } catch {
+      return json({ error: "Invalid JSON body" }, 400);
+    }
+
+    if (body.action === "create") {
+      const familyId = typeof body.family_id === "string" ? body.family_id : "";
+      if (!/^[0-9a-f-]{36}$/i.test(familyId)) {
+        return json({ error: "A valid family_id is required" }, 400);
+      }
+
+      const { data: membership, error: membershipError } = await ctx.supabase
+        .from("family_members")
+        .select("family_id")
+        .eq("family_id", familyId)
+        .eq("user_id", userId)
+        .eq("role", "admin")
+        .eq("status", "active")
+        .maybeSingle();
+
+      if (membershipError || !membership) {
+        return json({ error: "You are not an active admin of this family" }, 403);
+      }
+
+      const rawCode = generateCode();
+      const codeHash = await sha256(rawCode);
+      const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
+
+      const { data: invitation, error } = await ctx.supabaseAdmin
+        .from("device_pairing_codes")
+        .insert({
+          family_id: familyId,
+          created_by: userId,
+          code_hash: codeHash,
+          expires_at: expiresAt,
+        })
+        .select("id, expires_at")
+        .single();
+
+      if (error || !invitation) {
+        return json({ error: "Could not create a pairing invitation" }, 500);
+      }
+
+      return json({
+        pairing_code: rawCode,
+        expires_at: invitation.expires_at,
+        expires_in_seconds: 600,
+        message: "Share this code only with the device owner. It can be used once.",
+      });
+    }
+
+    if (body.action === "redeem") {
+      const code = normalizeCode(body.code);
+      const deviceName = typeof body.device_name === "string" ? body.device_name.trim() : "";
+      const categories = Array.isArray(body.consent_categories)
+        ? body.consent_categories.filter((v): v is string => typeof v === "string")
+        : [];
+
+      if (!code || deviceName.length < 1 || deviceName.length > 120) {
+        return json({ error: "Valid pairing code and device name are required" }, 400);
+      }
+      if (body.consent_confirmed !== true) {
+        return json({ error: "The device owner must explicitly confirm consent" }, 400);
+      }
+      if (categories.length < 1 || categories.some((v) => !ALLOWED_CATEGORIES.has(v))) {
+        return json({ error: "Choose at least one valid consent category" }, 400);
+      }
+
+      const codeHash = await sha256(code);
+      const { data, error } = await ctx.supabaseAdmin.rpc("redeem_pairing_code", {
+        p_code_hash: codeHash,
+        p_device_user_id: userId,
+        p_device_name: deviceName,
+        p_categories: [...new Set(categories)],
+        p_consent_version: CONSENT_VERSION,
+      });
+
+      if (error || !data || data.length !== 1) {
+        return json({
+          error: "Pairing failed. The code may be invalid, expired, or already used.",
+        }, 400);
+      }
+
+      return json({
+        paired: true,
+        device_id: data[0].device_id,
+        family_id: data[0].family_id,
+        consent_version: CONSENT_VERSION,
+        consent_categories: [...new Set(categories)],
+      });
+    }
+
+    return json({ error: "Unsupported action. Use create or redeem." }, 400);
+  }),
+};
