@@ -568,7 +568,7 @@ export default function App() {
 
       <section className="location-panel">
         <div className="location-panel-heading">
-          <div><p className="eyebrow">CONSENTED GPS UPDATES</p><h2>Location map</h2><p className="muted small-text">Only locations shared by a paired device owner appear here. Map tiles and the selected coordinates are requested from OpenStreetMap.</p></div>
+          <div><p className="eyebrow">CONSENTED GPS UPDATES</p><h2>Live location map</h2><p className="muted small-text">Consented locations update automatically as new GPS points arrive. The map refreshes with dashboard data; selected coordinates and map tiles are requested from OpenStreetMap.</p></div>
           {mapDevices.length > 0 && <label className="map-device-select">Device<select value={selectedLocation?.device_id ?? mapDevices[0].id} onChange={(event) => setMapDeviceId(event.target.value)}>{mapDevices.map((device) => <option key={device.id} value={device.id}>{device.device_name}</option>)}</select></label>}
         </div>
         {!selectedLocation ? <div className="map-empty"><h3>No location has been shared yet</h3><p className="muted">The device owner must grant location consent and press Start Location Sharing on their Android phone.</p></div> : <>
