@@ -28,7 +28,7 @@ Only the Supabase publishable key belongs in the Android client. Never put a sec
 - Ongoing notification while location sharing is active, with a Stop action.
 - In-app Start and Stop controls.
 - Location upload with timestamp, latitude, longitude and available accuracy/movement metadata.
-- Web dashboard map showing the latest location shared by each selected device and recent location updates.
+- Web dashboard map showing the latest location shared by each selected device and recent location updates. The map is embedded from OpenStreetMap, and the selected coordinates are included in the map request.
 
 ## Location permissions and behavior
 
