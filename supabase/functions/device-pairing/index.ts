@@ -110,6 +110,85 @@ export default {
       });
     }
 
+    if (body.action === "status") {
+      const deviceId = typeof body.device_id === "string" ? body.device_id : "";
+      const batteryPercent = body.battery_percent === null ? null : body.battery_percent;
+      const batteryCharging = body.battery_charging === null ? null : body.battery_charging;
+      const locationPermission = body.location_permission;
+      const locationServicesEnabled = body.location_services_enabled;
+      const connectivityState = body.connectivity_state;
+
+      if (!/^[0-9a-f-]{36}$/i.test(deviceId)) {
+        return json({ error: "A valid device_id is required" }, 400);
+      }
+      if (batteryPercent !== null && (!Number.isInteger(batteryPercent) || (batteryPercent as number) < 0 || (batteryPercent as number) > 100)) {
+        return json({ error: "battery_percent must be null or an integer from 0 to 100" }, 400);
+      }
+      if (batteryCharging !== null && typeof batteryCharging !== "boolean") {
+        return json({ error: "battery_charging must be null or a boolean" }, 400);
+      }
+      if (!["unknown", "granted", "denied", "limited"].includes(String(locationPermission))) {
+        return json({ error: "Invalid location_permission value" }, 400);
+      }
+      if (typeof locationServicesEnabled !== "boolean") {
+        return json({ error: "location_services_enabled must be a boolean" }, 400);
+      }
+      if (!["unknown", "online", "offline"].includes(String(connectivityState))) {
+        return json({ error: "Invalid connectivity_state value" }, 400);
+      }
+
+      const { data: device, error: deviceError } = await ctx.supabase
+        .from("devices")
+        .select("id")
+        .eq("id", deviceId)
+        .eq("device_user_id", userId)
+        .is("revoked_at", null)
+        .maybeSingle();
+
+      if (deviceError || !device) {
+        return json({ error: "This device does not belong to the signed-in owner" }, 403);
+      }
+
+      const { data: consent, error: consentError } = await ctx.supabase
+        .from("device_consents")
+        .select("categories")
+        .eq("device_id", deviceId)
+        .eq("user_id", userId)
+        .is("revoked_at", null)
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+      if (consentError || !consent?.categories?.includes("device_status")) {
+        return json({ error: "Active device-status consent is required" }, 403);
+      }
+
+      const now = new Date().toISOString();
+      const { data: updatedDevice, error: updateError } = await ctx.supabaseAdmin
+        .from("devices")
+        .update({
+          battery_percent: batteryPercent,
+          battery_charging: batteryCharging,
+          location_permission: locationPermission,
+          location_services_enabled: locationServicesEnabled,
+          connectivity_state: connectivityState,
+          is_online: true,
+          last_seen_at: now,
+          updated_at: now,
+        })
+        .eq("id", deviceId)
+        .eq("device_user_id", userId)
+        .is("revoked_at", null)
+        .select("id")
+        .maybeSingle();
+
+      if (updateError || !updatedDevice) {
+        return json({ error: "Could not update device status" }, 500);
+      }
+
+      return json({ status_updated: true, last_seen_at: now });
+    }
+
     if (body.action === "revoke") {
       const deviceId = typeof body.device_id === "string" ? body.device_id : "";
       if (!/^[0-9a-f-]{36}$/i.test(deviceId)) {
