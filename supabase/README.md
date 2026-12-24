@@ -9,7 +9,7 @@ The isolated Supabase project is provisioned and active:
 
 ## Database
 
-The live project currently has 17 migrations, and all 15 original/applied SQL migrations are now checked into `supabase/migrations/` using the exact remote version numbers:
+The live project has 17 migrations, all source-controlled in `supabase/migrations/` with matching version numbers:
 
 - 20261224211438 - familytrack_secure_foundation
 - 20261224211447 - familytrack_realtime_publication
@@ -27,10 +27,13 @@ The live project currently has 17 migrations, and all 15 original/applied SQL mi
 - 20261224215933 - replace_device_status_rpc_and_consolidate_safe_zone_policies
 - 20261224220500 - safe_zones_realtime_publication
 - 20261225001000 - familytrack_device_display_names
+- 20261225002000 - familytrack_device_rename_invoker_and_audit
 
 There are 11 public tables. RLS is enabled on all 11. Pairing codes are intentionally inaccessible to client roles. Telemetry writes require device ownership and active consent for the matching category.
 
-The first four migrations were restored from the live `supabase_migrations.schema_migrations` history and reviewed into this repository. All migration filenames now match the live remote versions. On a fresh project, apply them in version order with the Supabase CLI. Do not reapply the initial schema to the already-provisioned project.
+The first four migrations were restored from the live `supabase_migrations.schema_migrations` history. On a fresh project, apply migrations in version order with the Supabase CLI. Do not reapply these migrations to the already-provisioned project.
+
+Device display names can be changed only by a family administrator through the existing device update RLS policy. The database records name changes in `audit_logs` through a private trigger function.
 
 ## Edge Functions
 
@@ -43,6 +46,3 @@ The first four migrations were restored from the live `supabase_migrations.schem
 ## Client configuration
 
 Only the project URL and publishable key may be used in browser and Android clients. The publishable key is present in `.env.example`. Never commit a secret/service-role key, database password or other server credential.
-
-- 20261225001000 - familytrack_device_display_names
-- 20261225002000 - familytrack_device_rename_invoker_and_audit
