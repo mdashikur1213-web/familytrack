@@ -14,11 +14,11 @@ Consent-based Android family safety app with a responsive web dashboard.
 - [x] Dashboard latest-location map using OpenStreetMap embed (end-to-end verification pending).
 - [x] Manual app-usage and screen on/off event sync gated by owner consent and Android Usage Access.
 - [x] Owner-confirmed SOS alert with family dashboard display.
-- [x] Owner-triggered battery, charging, location-permission, GPS and network status sync through the consent-validated Edge Function.
+- [x] Automatic periodic battery, charging, location-permission, GPS and network status sync through the consent-validated Edge Function.
 - [x] AES-GCM encrypted device identity and consent storage backed by Android Keystore; legacy plaintext preferences are migrated and removed.
 - [x] Admin safe-zone configuration and owner-side entry/exit detection during active, consented location sharing.
 - [x] Owner-initiated consent revocation endpoint and Android control; revocation pauses location sharing, marks the device revoked and requires a new invitation to pair again.
-- [ ] External SOS notifications (beyond the dashboard), automatic periodic device-status sync and release signing.
+- [x] Automatic periodic app-usage, screen-event and device-status sync through WorkManager (15-minute periodic cadence, network constrained).\n- [ ] External SOS notifications (beyond the dashboard) and release signing.
 - [ ] Physical-device, authenticated end-to-end and production deployment verification.
 
 ## Web dashboard
