@@ -112,8 +112,8 @@ export default {
 
     if (body.action === "status") {
       const deviceId = typeof body.device_id === "string" ? body.device_id : "";
-      const batteryPercent = body.battery_percent === null ? null : body.battery_percent;
-      const batteryCharging = body.battery_charging === null ? null : body.battery_charging;
+      const batteryPercent = body.battery_percent;
+      const batteryCharging = body.battery_charging;
       const locationPermission = body.location_permission;
       const locationServicesEnabled = body.location_services_enabled;
       const connectivityState = body.connectivity_state;
@@ -121,19 +121,19 @@ export default {
       if (!/^[0-9a-f-]{36}$/i.test(deviceId)) {
         return json({ error: "A valid device_id is required" }, 400);
       }
-      if (batteryPercent !== null && (!Number.isInteger(batteryPercent) || (batteryPercent as number) < 0 || (batteryPercent as number) > 100)) {
+      if (batteryPercent !== null && (typeof batteryPercent !== "number" || !Number.isInteger(batteryPercent) || batteryPercent < 0 || batteryPercent > 100)) {
         return json({ error: "battery_percent must be null or an integer from 0 to 100" }, 400);
       }
       if (batteryCharging !== null && typeof batteryCharging !== "boolean") {
         return json({ error: "battery_charging must be null or a boolean" }, 400);
       }
-      if (!["unknown", "granted", "denied", "limited"].includes(String(locationPermission))) {
+      if (typeof locationPermission !== "string" || !["unknown", "granted", "denied", "limited"].includes(locationPermission)) {
         return json({ error: "Invalid location_permission value" }, 400);
       }
       if (typeof locationServicesEnabled !== "boolean") {
         return json({ error: "location_services_enabled must be a boolean" }, 400);
       }
-      if (!["unknown", "online", "offline"].includes(String(connectivityState))) {
+      if (typeof connectivityState !== "string" || !["unknown", "online", "offline"].includes(connectivityState)) {
         return json({ error: "Invalid connectivity_state value" }, 400);
       }
 
