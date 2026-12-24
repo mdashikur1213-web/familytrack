@@ -12,7 +12,7 @@ Consent-based Android family safety app with a responsive web dashboard.
 - [x] Initial Kotlin + Jetpack Compose Android scaffold with email Auth, consent choices, Usage Access settings handoff and one-time pairing UI (compile/device test pending).
 - [x] Owner-started Android location foreground service with ongoing notification and Start/Stop controls (device verification pending).
 - [x] Dashboard latest-location map using OpenStreetMap embed (end-to-end verification pending).
-- [x] Manual app-usage and screen on/off event sync gated by owner consent and Android Usage Access.
+- [x] Automatic consented app-usage and screen on/off event sync through WorkManager, gated by owner consent and Android Usage Access.
 - [x] Owner-confirmed SOS alert with family dashboard display.
 - [x] Automatic periodic battery, charging, location-permission, GPS and network status sync through the consent-validated Edge Function.
 - [x] AES-GCM encrypted device identity and consent storage backed by Android Keystore; legacy plaintext preferences are migrated and removed.
@@ -29,7 +29,7 @@ The frontend builds in GitHub Actions. Real Auth account testing and production 
 
 ## Android app
 
-The native Kotlin + Jetpack Compose app is under `app/`. It supports email Auth, owner-reviewed consent, one-time pairing, manually triggered app-usage and screen-event sync, and owner-started location sharing through a visible Android foreground service. The service uses a persistent notification with a Stop action and does not request background location permission. Device identity and consent are encrypted with Android Keystore. Pairing never starts tracking automatically. See [Android setup](docs/android-app.md).
+The native Kotlin + Jetpack Compose app is under `app/`. It supports email Auth, owner-reviewed consent, one-time pairing, automatic consented background app-usage and screen-event sync, and owner-started location sharing through a visible Android foreground service. The service uses a persistent notification with a Stop action and does not request background location permission. Device identity and consent are encrypted with Android Keystore. Pairing never starts tracking automatically. See [Android setup](docs/android-app.md).
 
 ## Supabase
 
