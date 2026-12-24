@@ -66,11 +66,11 @@ private fun FamilyTrackApp() {
     var message by remember { mutableStateOf("") }
     var error by remember { mutableStateOf("") }
     var ownerConsent by remember { mutableStateOf(false) }
-    var location by remember { mutableStateOf(true) }
-    var locationHistory by remember { mutableStateOf(true) }
-    var deviceStatus by remember { mutableStateOf(true) }
-    var alerts by remember { mutableStateOf(true) }
-    var safeZones by remember { mutableStateOf(true) }
+    var location by remember { mutableStateOf(false) }
+    var locationHistory by remember { mutableStateOf(false) }
+    var deviceStatus by remember { mutableStateOf(false) }
+    var alerts by remember { mutableStateOf(false) }
+    var safeZones by remember { mutableStateOf(false) }
     var appUsage by remember { mutableStateOf(false) }
     var screenEvents by remember { mutableStateOf(false) }
     var usageAccess by remember { mutableStateOf(hasUsageAccess(context)) }
