@@ -250,8 +250,7 @@ class LocationSharingService : Service() {
     private fun stopSharing() {
         locationListener?.let { runCatching { locationManager.removeUpdates(it) } }
         locationListener = null
-        val id = deviceId ?: getSharedPreferences("familytrack_device", MODE_PRIVATE)
-            .getString("device_id", null)
+        val id = deviceId ?: SecureDeviceStorage.getString(this, "device_id")
         if (!id.isNullOrBlank()) {
             serviceScope.launch {
                 runCatching { FamilyTrackSupabase.setLocationSharing(id, false) }
