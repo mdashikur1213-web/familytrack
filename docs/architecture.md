@@ -14,7 +14,7 @@ FamilyTrack is a consent-based Android family safety application with a responsi
 2. Pairing codes are generated server-side, short-lived, single-use and stored only as hashes.
 3. A family administrator can see only devices paired into a family where they have the administrator role.
 4. The device user can view and revoke their own device sharing and consent.
-5. Device telemetry writes are authenticated and constrained to the paired device identity. Privileged operations use Edge Functions; the service-role key never ships in a client.
+5. Device telemetry writes are authenticated, limited to the paired device identity, and require an active consent for the corresponding data category. Privileged operations use Edge Functions; the service-role key never ships in a client.
 6. Realtime subscriptions are subject to the same RLS rules as table reads.
 
 ## Data flow
@@ -25,12 +25,30 @@ FamilyTrack is a consent-based Android family safety application with a responsi
 5. Authenticated uploads persist location and device status. The dashboard subscribes to authorized updates and displays the last successful report time.
 6. If permission is revoked, system location is disabled, sharing is paused, or the device goes offline, the app reports distinct states when it can communicate. Offline events are queued and uploaded later.
 
-## Status model
-Do not collapse all failures into a generic offline state. Track at least:
+## Supabase project
+- **Project:** FamilyTrack
+- **Project ref:** `upuboltfwbwzauqscnfj`
+- **Region:** Mumbai (`ap-south-1`)
+- **Project URL:** `https://upuboltfwbwzauqscnfj.supabase.co`
+- **Database:** PostgreSQL 17
+- **Provisioning status:** active and healthy
+- **Migrations applied:** `familytrack_secure_foundation`, `familytrack_realtime_publication`, `familytrack_device_status_and_consent_guards`, `familytrack_foreign_key_indexes`
+
+### Database tables
+- `families`, `family_members`, `devices`
+- `device_pairing_codes`, `device_consents`
+- `locations`, `app_usage_events`, `screen_events`
+- `safe_zones`, `alerts`, `audit_logs`
+
+RLS is enabled on all 11 public tables. The pairing-code table intentionally has no client policies or authenticated grants; pairing operations must go through a server-side Edge Function. Telemetry insert policies require both device ownership and an active consent for the relevant category. Private authorization helpers are kept in the non-exposed `private` schema.
+
+## Device status model
+Do not collapse all failures into a generic offline state. Track:
 - `sharing_enabled`: user-controlled sharing toggle.
-- `location_permission`: granted / denied / limited where applicable.
+- `location_permission`: granted / denied / limited / unknown.
 - `location_services_enabled`: enabled / disabled / unknown.
 - `connectivity_state`: online / offline / unknown.
+- `battery_percent` and `battery_charging`: device-reported battery state.
 - `last_seen_at`: last successful authenticated check-in.
 - `last_location_at`: timestamp of last accepted location.
 A remote dashboard cannot receive an instant event from a powered-off or disconnected device. Show the last known state and timestamp instead of claiming GPS was disabled.
@@ -43,7 +61,7 @@ A remote dashboard cannot receive an instant event from a powered-off or disconn
 - Never use Accessibility Service, notification scraping, keylogging, screen capture, hidden services or anti-uninstall techniques for monitoring.
 
 ## Delivery sequence
-1. Foundation: architecture, privacy model, database migration and RLS.
+1. Foundation: architecture, privacy model, isolated Supabase project, database schema, RLS and Realtime publication. **Completed.**
 2. Auth and device pairing.
 3. Android consent and visible location-sharing service.
 4. Dashboard, device status and location timeline.
