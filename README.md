@@ -12,7 +12,9 @@ Consent-based Android family safety app with a responsive web dashboard.
 - [x] Initial Kotlin + Jetpack Compose Android scaffold with email Auth, consent choices, Usage Access settings handoff and one-time pairing UI (compile/device test pending).
 - [x] Owner-started Android location foreground service with ongoing notification and Start/Stop controls (device verification pending).
 - [x] Dashboard latest-location map using OpenStreetMap embed (end-to-end verification pending).
-- [x] Manual app-usage sync gated by owner consent and Android Usage Access.
+- [x] Manual app-usage and screen on/off event sync gated by owner consent and Android Usage Access.
+- [x] Owner-confirmed SOS alert with family dashboard display.
+- [x] Admin safe-zone configuration and owner-side entry/exit detection during active, consented location sharing.
 - [x] Owner-initiated consent revocation endpoint and Android control; revocation pauses location sharing and requires a new invitation to pair again.
 - [ ] SOS delivery, safe-zone event processing, screen on/off capture and app-usage duration summaries.
 - [ ] Physical-device, authenticated end-to-end and production deployment verification.
@@ -25,7 +27,7 @@ The frontend builds in GitHub Actions. Real Auth account testing and production 
 
 ## Android app
 
-The native Kotlin + Jetpack Compose app is under `app/`. It supports email Auth, owner-reviewed consent, one-time pairing, manually triggered app-usage sync, and owner-started location sharing through a visible Android foreground service. The service uses a persistent notification with a Stop action and does not request background location permission. Pairing never starts tracking automatically. See [Android setup](docs/android-app.md).
+The native Kotlin + Jetpack Compose app is under `app/`. It supports email Auth, owner-reviewed consent, one-time pairing, manually triggered app-usage and screen-event sync, and owner-started location sharing through a visible Android foreground service. The service uses a persistent notification with a Stop action and does not request background location permission. Pairing never starts tracking automatically. See [Android setup](docs/android-app.md).
 
 ## Supabase
 
