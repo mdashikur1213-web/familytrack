@@ -47,7 +47,7 @@ Only the Supabase publishable key belongs in the Android client. Never put a sec
 - Usage Access is a special Android setting controlled by the device owner. The app must not enable it silently.
 - App usage sync is manual in this build. It does not run silently in the background.
 - Live location sharing is visibly indicated by an ongoing notification and can be stopped by the device owner.
-- The owner must be able to pause or revoke sharing. Revoking consent should be done through a new explicit consent flow; a revoked consent record must not be reactivated.
+- The owner can stop location sharing from the app or ongoing notification. Full consent revocation and re-consent UI is not yet implemented; the database prevents revoked consent records from being reactivated, and a future re-consent flow must create a new record.
 
 ## Verification status
 
