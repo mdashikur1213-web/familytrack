@@ -240,7 +240,7 @@ class LocationSharingService : Service() {
         private const val CHANNEL_ID = "familytrack_location"
         private const val NOTIFICATION_ID = 4102
         private const val UPDATE_INTERVAL_MS = 60_000L
-        private const val MIN_DISTANCE_METERS = 25f
+        private const val MIN_DISTANCE_METERS = 0f
         private const val MAX_LAST_KNOWN_AGE_MS = 15L * 60L * 1000L
     }
 }
