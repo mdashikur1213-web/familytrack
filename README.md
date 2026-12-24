@@ -23,6 +23,10 @@ The frontend has not yet been built or tested against a real Auth account in thi
 
 The native Android starter project is under `app/`. It uses Kotlin, Jetpack Compose and Supabase Kotlin SDK. See [Android setup](docs/android-app.md) for the local `local.properties` configuration and device testing steps. Pairing records the device owner's selected consent categories but does not start location or usage monitoring automatically.
 
+## Android app
+
+The native Android starter project is under `app/`. It uses Kotlin, Jetpack Compose and the Supabase Kotlin SDK. See [Android setup](docs/android-app.md) for local configuration and device testing. Pairing records the device owner's selected consent categories but does not start location or usage monitoring automatically.
+
 ## Supabase
 
 - Project URL: https://upuboltfwbwzauqscnfj.supabase.co
