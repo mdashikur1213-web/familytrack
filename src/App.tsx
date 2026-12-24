@@ -383,10 +383,10 @@ export default function App() {
     setBusy(true);
     setError("");
     try {
-      const { error: renameError } = await supabase.rpc("rename_family_device", {
-        p_device_id: deviceId,
-        p_device_name: nextName,
-      });
+      const { error: renameError } = await supabase
+        .from("devices")
+        .update({ device_name: nextName })
+        .eq("id", deviceId);
       if (renameError) throw renameError;
       setRenameDeviceId("");
       setRenameDeviceName("");
