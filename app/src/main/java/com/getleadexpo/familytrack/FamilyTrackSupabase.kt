@@ -23,6 +23,16 @@ import kotlinx.serialization.json.JsonPrimitive
 @Serializable
 data class DeviceSharingParams(val p_device_id: String, val p_enabled: Boolean)
 
+@Serializable
+data class DeviceStatusParams(
+    val p_device_id: String,
+    val p_battery_percent: Int?,
+    val p_battery_charging: Boolean?,
+    val p_location_permission: String,
+    val p_location_services_enabled: Boolean,
+    val p_connectivity_state: String,
+)
+
 data class PairingResult(
     val deviceId: String,
     val familyId: String,
@@ -57,6 +67,10 @@ object FamilyTrackSupabase {
             "set_device_sharing_state",
             DeviceSharingParams(p_device_id = deviceId, p_enabled = enabled)
         )
+    }
+
+    suspend fun updateDeviceStatus(params: DeviceStatusParams) {
+        client.postgrest.rpc("update_device_status", params)
     }
 
     suspend fun sendSos(deviceId: String, familyId: String) {
