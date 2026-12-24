@@ -66,6 +66,7 @@ private fun FamilyTrackApp() {
     var alerts by remember { mutableStateOf(true) }
     var safeZones by remember { mutableStateOf(true) }
     var appUsage by remember { mutableStateOf(false) }
+    var screenEvents by remember { mutableStateOf(false) }
     var usageAccess by remember { mutableStateOf(hasUsageAccess(context)) }
     var paired by remember { mutableStateOf(false) }
 
@@ -140,6 +141,7 @@ private fun FamilyTrackApp() {
             ConsentToggle("Battery and device status", deviceStatus) { deviceStatus = it }
             ConsentToggle("Safety alerts and SOS", alerts) { alerts = it }
             ConsentToggle("Safe-zone events", safeZones) { safeZones = it }
+            ConsentToggle("Screen on/off events", screenEvents) { screenEvents = it }
             ConsentToggle("App usage (foreground app events)", appUsage) { appUsage = it }
 
             Card(Modifier.fillMaxWidth()) {
@@ -164,7 +166,7 @@ private fun FamilyTrackApp() {
 
             Button(
                 enabled = !busy && ownerConsent && code.isNotBlank() &&
-                    (location || locationHistory || deviceStatus || alerts || safeZones || appUsage) &&
+                    (location || locationHistory || deviceStatus || alerts || safeZones || screenEvents || appUsage) &&
                     (!appUsage || usageAccess),
                 modifier = Modifier.fillMaxWidth(),
                 onClick = {
@@ -175,6 +177,7 @@ private fun FamilyTrackApp() {
                             if (deviceStatus) add("device_status")
                             if (alerts) add("alerts")
                             if (safeZones) add("safe_zones")
+                            if (screenEvents) add("screen_events")
                             if (appUsage) add("app_usage")
                         }
                         FamilyTrackSupabase.redeemPairing(code, deviceName, categories)
