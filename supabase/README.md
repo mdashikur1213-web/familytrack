@@ -9,7 +9,7 @@ The isolated Supabase project is provisioned and active:
 
 ## Database
 
-The live project has 20 migrations, all source-controlled in `supabase/migrations/` with matching version numbers:
+The live project has 19 migrations, all source-controlled in `supabase/migrations/` with matching version numbers:
 
 - 20261224211438 - familytrack_secure_foundation
 - 20261224211447 - familytrack_realtime_publication
