@@ -21,10 +21,19 @@ private data class AppUsageEventRow(
     val event_at: String,
 )
 
+@Serializable
+private data class ScreenEventRow(
+    val family_id: String,
+    val device_id: String,
+    val event_type: String,
+    val event_at: String,
+)
+
 object UsageSync {
     /**
-     * Uploads app foreground/background transitions only after the owner explicitly
-     * taps Sync. It never reads app content, notifications, text, or screen contents.
+     * Uploads only consented app foreground/background and screen interactive events.
+     * Requires owner-triggered sync and Android Usage Access. No app content,
+     * notifications, typed text, passwords, or screen contents are read.
      */
     suspend fun syncRecentUsage(context: Context, deviceId: String, familyId: String): Int =
         withContext(Dispatchers.IO) {
@@ -34,8 +43,10 @@ object UsageSync {
 
             val prefs = context.getSharedPreferences("familytrack_device", Context.MODE_PRIVATE)
             val consent = prefs.getStringSet("consent_categories", emptySet()).orEmpty()
-            require("app_usage" in consent) {
-                "App Usage consent was not granted for this device. Pair again with App Usage selected to change consent."
+            val collectAppUsage = "app_usage" in consent
+            val collectScreenEvents = "screen_events" in consent
+            require(collectAppUsage || collectScreenEvents) {
+                "App usage or screen-event consent was not granted for this device."
             }
 
             val now = System.currentTimeMillis()
@@ -43,42 +54,73 @@ object UsageSync {
             val manager = context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
             val stream = manager.queryEvents(start, now)
             val event = UsageEvents.Event()
-            val rows = mutableListOf<AppUsageEventRow>()
+            val appRows = mutableListOf<AppUsageEventRow>()
+            val screenRows = mutableListOf<ScreenEventRow>()
+            var latestProcessedAt = start
+            var processed = 0
 
-            while (stream.hasNextEvent()) {
+            while (stream.hasNextEvent() && processed < MAX_EVENTS_PER_SYNC) {
                 stream.getNextEvent(event)
-                val type = when (event.eventType) {
-                    UsageEvents.Event.ACTIVITY_RESUMED,
-                    UsageEvents.Event.MOVE_TO_FOREGROUND -> "foreground"
-                    UsageEvents.Event.ACTIVITY_PAUSED,
-                    UsageEvents.Event.MOVE_TO_BACKGROUND -> "background"
-                    else -> null
-                } ?: continue
+                var handled = false
 
-                val packageName = event.packageName ?: continue
-                if (packageName == context.packageName) continue
-                val label = resolveAppLabel(context, packageName)
-                rows += AppUsageEventRow(
-                    family_id = familyId,
-                    device_id = deviceId,
-                    package_name = packageName,
-                    app_label = label,
-                    event_type = type,
-                    event_at = Instant.ofEpochMilli(event.timeStamp).toString(),
-                )
+                if (collectAppUsage) {
+                    val type = when (event.eventType) {
+                        UsageEvents.Event.ACTIVITY_RESUMED,
+                        UsageEvents.Event.MOVE_TO_FOREGROUND -> "foreground"
+                        UsageEvents.Event.ACTIVITY_PAUSED,
+                        UsageEvents.Event.MOVE_TO_BACKGROUND -> "background"
+                        else -> null
+                    }
+                    val packageName = event.packageName
+                    if (type != null && !packageName.isNullOrBlank() && packageName != context.packageName) {
+                        appRows += AppUsageEventRow(
+                            family_id = familyId,
+                            device_id = deviceId,
+                            package_name = packageName,
+                            app_label = resolveAppLabel(context, packageName),
+                            event_type = type,
+                            event_at = Instant.ofEpochMilli(event.timeStamp).toString(),
+                        )
+                        handled = true
+                    }
+                }
+
+                if (collectScreenEvents && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    val screenType = when (event.eventType) {
+                        UsageEvents.Event.SCREEN_INTERACTIVE -> "screen_on"
+                        UsageEvents.Event.SCREEN_NON_INTERACTIVE -> "screen_off"
+                        else -> null
+                    }
+                    if (screenType != null) {
+                        screenRows += ScreenEventRow(
+                            family_id = familyId,
+                            device_id = deviceId,
+                            event_type = screenType,
+                            event_at = Instant.ofEpochMilli(event.timeStamp).toString(),
+                        )
+                        handled = true
+                    }
+                }
+
+                if (handled) {
+                    latestProcessedAt = maxOf(latestProcessedAt, event.timeStamp)
+                    processed++
+                }
             }
 
-            if (rows.isEmpty()) {
+            if (appRows.isNotEmpty()) {
+                FamilyTrackSupabase.client.from("app_usage_events").insert(appRows)
+            }
+            if (screenRows.isNotEmpty()) {
+                FamilyTrackSupabase.client.from("screen_events").insert(screenRows)
+            }
+
+            if (processed > 0) {
+                prefs.edit().putLong("usage_last_sync_ms", latestProcessedAt + 1L).apply()
+            } else {
                 prefs.edit().putLong("usage_last_sync_ms", now).apply()
-                return@withContext 0
             }
-
-            val batch = rows.take(1000)
-            FamilyTrackSupabase.client.from("app_usage_events").insert(batch)
-            val lastUploaded = batch.last().event_at
-            val lastUploadedMillis = Instant.parse(lastUploaded).toEpochMilli()
-            prefs.edit().putLong("usage_last_sync_ms", lastUploadedMillis + 1L).apply()
-            batch.size
+            appRows.size + screenRows.size
         }
 
     private fun hasUsageAccess(context: Context): Boolean {
@@ -106,4 +148,6 @@ object UsageSync {
             packageName.take(120)
         }
     }
+
+    private const val MAX_EVENTS_PER_SYNC = 1000
 }
