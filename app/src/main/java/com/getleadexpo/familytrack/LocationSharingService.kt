@@ -289,9 +289,12 @@ class LocationSharingService : Service() {
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_menu_mylocation)
             .setContentTitle("FamilyTrack location sharing is on")
-            .setContentText("Your device is sharing its location with your family. Tap Stop to pause.")
+            .setContentText("Location sharing is active.")
             .setContentIntent(openApp)
             .setOngoing(true)
+            .setSilent(true)
+            .setOnlyAlertOnce(true)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
             .addAction(android.R.drawable.ic_media_pause, "Stop sharing", stopIntent)
             .build()
@@ -304,7 +307,7 @@ class LocationSharingService : Service() {
                 "Location sharing",
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
-                description = "Visible status while this device shares its location"
+                description = "Quiet, persistent status while this device shares its location"
             }
             getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
         }
