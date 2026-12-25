@@ -774,6 +774,23 @@ export default function App() {
           </article>;
         })}</div>}
       </section>
+      <section className="panel sync-health-panel" aria-labelledby="sync-health-title">
+        <p className="eyebrow">SYNC HEALTH</p>
+        <div className="alert-heading-row"><div><h3 id="sync-health-title">Device sync monitoring</h3><p className="muted small-text">Based on the latest timestamps reported by each paired device.</p></div><span className="count-pill">{devices.filter((device) => device.last_seen_at != null && Date.now() - new Date(device.last_seen_at).getTime() < 5 * 60 * 1000).length} recently seen</span></div>
+        {devices.length === 0 ? <p className="muted small-text">No paired devices to monitor.</p> : <div className="event-list">{devices.map((device) => {
+          const seenAge = device.last_seen_at ? Date.now() - new Date(device.last_seen_at).getTime() : Number.POSITIVE_INFINITY;
+          const locationAge = device.last_location_at ? Date.now() - new Date(device.last_location_at).getTime() : Number.POSITIVE_INFINITY;
+          const recentlySeen = seenAge < 5 * 60 * 1000;
+          const locationFresh = locationAge < 3 * 60 * 1000;
+          const status = !device.sharing_enabled ? "Sharing paused" : !recentlySeen ? "Device sync delayed" : !locationFresh ? "Location update delayed" : "Updates recent";
+          const statusClass = !device.sharing_enabled ? "status offline" : recentlySeen && locationFresh ? "status online" : "status offline";
+          return <div className="event-row" key={device.id}>
+            <div><strong>{device.device_name}</strong><small>Last device check-in: {formatDate(device.last_seen_at)} · Last location: {formatDate(device.last_location_at)}</small></div>
+            <span className={statusClass}><i />{status}</span>
+          </div>;
+        })}</div>}
+        <p className="device-detail-footnote">A delayed timestamp can mean the phone is offline, has restricted background activity, has disabled location services, or has paused sharing. This status is an indicator, not proof of a failed upload.</p>
+      </section>
       {pairingCode && <section className="pairing-card">
         <div><p className="eyebrow">ONE-TIME INVITATION</p><h2>Share this code with the device owner</h2><p className="muted">The owner must sign in on their Android phone, review the permissions and consent categories, then enter this code.</p></div>
         <div className="code-panel"><strong>{pairingCode}</strong><button className="secondary-button" onClick={() => navigator.clipboard.writeText(pairingCode)}>Copy code</button><small>Expires {formatDate(pairingExpiry)}</small></div>
