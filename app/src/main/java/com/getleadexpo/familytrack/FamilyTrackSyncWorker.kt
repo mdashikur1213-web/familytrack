@@ -41,6 +41,12 @@ private data class DeviceSyncAuthorization(
 )
 
 @Serializable
+private data class ActiveSyncConsent(
+    val categories: List<String> = emptyList(),
+    val revoked_at: String? = null,
+)
+
+@Serializable
 private data class PeriodicLocationRecord(
     val family_id: String,
     val device_id: String,
@@ -99,6 +105,26 @@ class FamilyTrackSyncWorker(
                     }
                 }.decodeList<DeviceSyncAuthorization>().firstOrNull()
             if (authorization == null || authorization.revoked_at != null) {
+                context.stopService(Intent(context, LocationSharingService::class.java))
+                SecureDeviceStorage.clearPairing(context)
+                FamilyTrackBackgroundSync.cancel(context)
+                return Result.success()
+            }
+
+            // Local preferences are not sufficient proof of consent. Re-check the
+            // owner's active server-side consent before syncing any category.
+            val serverConsents = FamilyTrackSupabase.client.from("device_consents")
+                .select {
+                    filter {
+                        eq("device_id", deviceId)
+                    }
+                }.decodeList<ActiveSyncConsent>()
+            val activeCategories = serverConsents
+                .filter { it.revoked_at == null }
+                .flatMap { it.categories }
+                .toSet()
+            if (consent.isEmpty() || !consent.all { it in activeCategories }) {
+                context.stopService(Intent(context, LocationSharingService::class.java))
                 SecureDeviceStorage.clearPairing(context)
                 FamilyTrackBackgroundSync.cancel(context)
                 return Result.success()
