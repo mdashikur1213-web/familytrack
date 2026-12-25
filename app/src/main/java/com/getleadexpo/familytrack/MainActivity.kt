@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -34,6 +35,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -53,12 +56,158 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         SecureDeviceStorage.migrateLegacy(this)
-        setContent { MaterialTheme { Surface(Modifier.fillMaxSize()) { FamilyTrackApp() } } }
+        setContent { MaterialTheme { Surface(Modifier.fillMaxSize()) { CalculatorHome() } } }
+    }
+}
+
+
+private const val OWNER_PIN_SHA256 = "be047526f349d3d077bd0e5c1ce7b80a8bfd8a1bbdd1c778426db31d7aad61fb"
+
+@Composable
+private fun CalculatorHome() {
+    var display by remember { mutableStateOf("0") }
+    var storedValue by remember { mutableStateOf<Double?>(null) }
+    var pendingOperator by remember { mutableStateOf<String?>(null) }
+    var replaceDisplay by remember { mutableStateOf(true) }
+    var pinDialog by remember { mutableStateOf(false) }
+    var pin by remember { mutableStateOf("") }
+    var pinError by remember { mutableStateOf("") }
+    var ownerSettingsOpen by remember { mutableStateOf(false) }
+
+    fun inputDigit(digit: String) {
+        display = if (replaceDisplay || display == "0") digit else display + digit
+        replaceDisplay = false
+    }
+    fun calculate() {
+        val left = storedValue ?: return
+        val right = display.toDoubleOrNull() ?: return
+        val result = when (pendingOperator) {
+            "+" -> left + right
+            "−" -> left - right
+            "×" -> left * right
+            "÷" -> if (right == 0.0) Double.NaN else left / right
+            else -> right
+        }
+        display = if (result.isNaN() || result.isInfinite()) "Error" else
+            if (result % 1.0 == 0.0) result.toLong().toString() else result.toString()
+        storedValue = null
+        pendingOperator = null
+        replaceDisplay = true
+    }
+    if (ownerSettingsOpen) {
+        FamilyTrackOwnerSettings(onBack = { ownerSettingsOpen = false })
+        return
+    }
+
+    Column(
+        Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp)
+    ) {
+        Text("Calculator", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(32.dp))
+        Card(Modifier.fillMaxWidth()) {
+            Column(
+                Modifier.fillMaxWidth().padding(20.dp),
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Text(" ", style = MaterialTheme.typography.labelSmall)
+                Text(
+                    display,
+                    modifier = Modifier.fillMaxWidth(),
+                    textAlign = TextAlign.End,
+                    style = MaterialTheme.typography.displayMedium,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1
+                )
+            }
+        }
+        val rows = listOf(
+            listOf("C", "⌫", "÷", "×"),
+            listOf("7", "8", "9", "−"),
+            listOf("4", "5", "6", "+"),
+            listOf("1", "2", "3", "="),
+            listOf("±", "0", ".", "=")
+        )
+        rows.forEachIndexed { rowIndex, row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                row.forEachIndexed { colIndex, key ->
+                    Button(
+                        modifier = Modifier.weight(1f).height(62.dp),
+                        onClick = {
+                            when (key) {
+                                "C" -> { display = "0"; storedValue = null; pendingOperator = null; replaceDisplay = true }
+                                "⌫" -> { display = if (display.length > 1) display.dropLast(1) else "0"; replaceDisplay = false }
+                                "±" -> { display = (display.toDoubleOrNull()?.times(-1.0) ?: 0.0).toString(); replaceDisplay = true }
+                                "." -> if (replaceDisplay) { display = "0."; replaceDisplay = false } else if (!display.contains(".")) display += "."
+                                "+", "−", "×", "÷" -> {
+                                    storedValue = display.toDoubleOrNull()
+                                    pendingOperator = key
+                                    replaceDisplay = true
+                                }
+                                "=" -> calculate()
+                                else -> inputDigit(key)
+                            }
+                        }
+                    ) { Text(key, style = MaterialTheme.typography.titleLarge) }
+                }
+            }
+        }
+        Spacer(Modifier.weight(1f))
+        OutlinedButton(
+            modifier = Modifier.fillMaxWidth(),
+            onClick = { pin = ""; pinError = ""; pinDialog = true }
+        ) { Text("FamilyTrack owner access") }
+        Text(
+            "Calculator",
+            modifier = Modifier.fillMaxWidth(),
+            textAlign = TextAlign.Center,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+
+    if (pinDialog) {
+        AlertDialog(
+            onDismissRequest = { pinDialog = false; pin = ""; pinError = "" },
+            title = { Text("Owner access") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Enter your owner PIN to open FamilyTrack settings.")
+                    OutlinedTextField(
+                        value = pin,
+                        onValueChange = { if (it.length <= 6 && it.all(Char::isDigit)) pin = it; pinError = "" },
+                        label = { Text("6-digit PIN") },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation()
+                    )
+                    if (pinError.isNotBlank()) Text(pinError, color = MaterialTheme.colorScheme.error)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val digest = java.security.MessageDigest.getInstance("SHA-256")
+                        .digest(pin.toByteArray())
+                        .joinToString("") { "%02x".format(it) }
+                    if (digest == OWNER_PIN_SHA256) {
+                        pinDialog = false
+                        pin = ""
+                        ownerSettingsOpen = true
+                    } else {
+                        pinError = "Incorrect PIN. Try again."
+                        pin = ""
+                    }
+                }) { Text("Unlock") }
+            },
+            dismissButton = {
+                TextButton(onClick = { pinDialog = false; pin = ""; pinError = "" }) { Text("Cancel") }
+            }
+        )
     }
 }
 
 @Composable
-private fun FamilyTrackApp() {
+private fun FamilyTrackOwnerSettings(onBack: () -> Unit) {
     val context = LocalContext.current
     var signedIn by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
@@ -138,7 +287,8 @@ private fun FamilyTrackApp() {
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(22.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text("FamilyTrack", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+        TextButton(onClick = onBack) { Text("← Back to Calculator") }
+        Text("FamilyTrack owner settings", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
         Text("Family safety with clear consent and control.")
         if (!FamilyTrackSupabase.isConfigured) {
             Card(Modifier.fillMaxWidth()) {
