@@ -124,9 +124,9 @@ private fun CalculatorHome() {
         }
         val rows = listOf(
             listOf("C", "⌫", "÷", "×"),
-            listOf("7", "8", "9", "−"),
-            listOf("4", "5", "6", "+"),
-            listOf("1", "2", "3", "="),
+            listOf("7", "8", "9", "×"),
+            listOf("4", "5", "6", "−"),
+            listOf("1", "2", "3", "+"),
             listOf("±", "0", ".", "=")
         )
         rows.forEachIndexed { rowIndex, row ->
