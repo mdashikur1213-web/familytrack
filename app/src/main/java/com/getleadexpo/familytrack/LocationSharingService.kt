@@ -172,8 +172,6 @@ class LocationSharingService : Service() {
         val currentDeviceId = deviceId ?: return false
         val currentFamilyId = familyId ?: return false
         val consent = SecureDeviceStorage.getStringSet(this, "consent_categories")
-        return ("location" in consent && "location" in activeCategories) ||
-            ("location_history" in consent && "location_history" in activeCategories)
         val device = FamilyTrackSupabase.client.from("devices")
             .select {
                 filter {
@@ -188,7 +186,12 @@ class LocationSharingService : Service() {
                     eq("device_id", currentDeviceId)
                 }
             }.decodeList<ActiveDeviceConsent>()
-        val activeCategories = activeConsents.filter { it.revoked_at == null }.flatMap { it.categories }.toSet()
+        val activeCategories = activeConsents
+            .filter { it.revoked_at == null }
+            .flatMap { it.categories }
+            .toSet()
+        return ("location" in consent && "location" in activeCategories) ||
+            ("location_history" in consent && "location_history" in activeCategories)
     }
 
     private fun uploadLocation(location: Location) {
@@ -300,6 +303,6 @@ class LocationSharingService : Service() {
         private const val UPDATE_INTERVAL_MS = 60_000L
         private const val MIN_DISTANCE_METERS = 0f
         private const val MAX_LAST_KNOWN_AGE_MS = 15L * 60L * 1000L
-undefined        private const val AUTHORIZATION_CHECK_INTERVAL_MS = 2L * 60L * 1000L
+        private const val AUTHORIZATION_CHECK_INTERVAL_MS = 2L * 60L * 1000L
     }
 }
