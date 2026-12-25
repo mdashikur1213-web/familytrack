@@ -586,6 +586,15 @@ export default function App() {
       <div className="toolbar-actions"><button className="secondary-button" onClick={() => loadFamilyData(familyId).catch((reason) => setError(readableError(reason)))} disabled={!familyId}>↻ Refresh data</button><button className="primary-button" disabled={!familyId || busy} onClick={createPairingCode}>＋ Add device</button></div>
     </section>}
 
+    {selectedFamily && <nav className="dashboard-nav" aria-label="Dashboard sections">
+      <a href="#overview">Overview</a>
+      <a href="#locations">Locations</a>
+      <a href="#devices">Devices</a>
+      <a href="#safe-zones">Safe zones</a>
+      <a href="#alerts">Alerts</a>
+      <a href="#activity">Activity</a>
+    </nav>}
+
     {families.length === 0 && <section className="empty-card">
       <div className="empty-icon">⌂</div><h2>Create your first family</h2><p className="muted">A family space lets you invite a device owner to connect after reviewing and accepting the sharing options.</p>
       <form className="inline-form" onSubmit={createFamily}><input value={familyName} onChange={(event) => setFamilyName(event.target.value)} maxLength={120} placeholder="e.g. Rahman Family" required /><button className="primary-button" disabled={busy}>Create family</button></form>
@@ -594,7 +603,7 @@ export default function App() {
     {families.length > 0 && !familyId && <section className="empty-card"><h2>Select a family</h2><p className="muted">Choose a family space to view its paired devices.</p></section>}
 
     {selectedFamily && <>
-      <section className="live-overview">
+      <section id="overview" className="live-overview">
         <div className="section-heading"><div><p className="eyebrow">LIVE DEVICE OVERVIEW</p><h2>Family status at a glance</h2></div><span className="muted small-text">Realtime + 30-second refresh</span></div>
         {devices.length === 0 ? <p className="muted small-text">Pair a device to see its live status.</p> : <div className="overview-grid">{devices.map((device) => {
           const latestApp = latestByDevice.get(device.id);
@@ -621,7 +630,7 @@ export default function App() {
         <div className="code-panel"><strong>{pairingCode}</strong><button className="secondary-button" onClick={() => navigator.clipboard.writeText(pairingCode)}>Copy code</button><small>Expires {formatDate(pairingExpiry)}</small></div>
       </section>}
 
-      <section className="location-panel">
+      <section id="locations" className="location-panel">
         <div className="location-panel-heading">
           <div><p className="eyebrow">CONSENTED GPS UPDATES</p><h2>Live location map</h2><p className="muted small-text">Consented locations update automatically as new GPS points arrive. The map refreshes with dashboard data; selected coordinates and map tiles are requested from OpenStreetMap.</p></div>
           {mapDevices.length > 0 && <label className="map-device-select">Device<select value={selectedLocation?.device_id ?? mapDevices[0].id} onChange={(event) => setMapDeviceId(event.target.value)}>{mapDevices.map((device) => <option key={device.id} value={device.id}>{device.device_name}</option>)}</select></label>}
@@ -653,7 +662,7 @@ export default function App() {
         </div>}
       </section>
 
-      <section className="section-heading"><div><p className="eyebrow">CONNECTED DEVICES</p><h2>{selectedFamily.name}</h2></div><span className="count-pill">{devices.length} devices</span></section>
+      <section id="devices" className="section-heading"><div><p className="eyebrow">CONNECTED DEVICES</p><h2>{selectedFamily.name}</h2></div><span className="count-pill">{devices.length} devices</span></section>
       {devices.length === 0 ? <section className="empty-card compact-empty"><h3>No devices paired yet</h3><p className="muted">Create a one-time pairing code and let the device owner complete setup on their phone.</p></section> :
         <section className="device-grid">{devices.map((device) => {
           const latest = latestByDevice.get(device.id);
@@ -681,7 +690,7 @@ export default function App() {
           </article>;
         })}</section>}
 
-      <section className="panel safe-zone-panel">
+      <section id="safe-zones" className="panel safe-zone-panel">
         <p className="eyebrow">SAFE ZONE CONFIGURATION</p>
         <h3>Map-based safe zone</h3>
         <p className="muted small-text">Search or zoom the map, then tap the exact centre. The zone is saved for all paired devices by default. Exit and return alerts are checked during each consented periodic location sync.</p>
@@ -701,7 +710,7 @@ export default function App() {
         </form>}
         {safeZones.length === 0 ? <p className="muted small-text">No safe zones configured yet.</p> : <div className="event-list">{safeZones.map((zone) => <div className="event-row" key={zone.id}><div><strong>{zone.name}</strong><small>{devices.find((device) => device.id === zone.device_id)?.device_name ?? "Device"} · {zone.center_latitude.toFixed(5)}, {zone.center_longitude.toFixed(5)} · {zone.radius_m} m</small></div><button className="text-button" disabled={busy} onClick={() => deleteSafeZone(zone.id)}>Remove</button></div>)}</div>}
       </section>
-      <section className="panel alert-panel">
+      <section id="alerts" className="panel alert-panel">
         <p className="eyebrow">SAFETY ALERTS</p>
         <h3>Family alerts</h3>
         {alerts.length === 0 ? <p className="muted small-text">No safety alerts have been shared yet. SOS alerts appear here when a paired device owner sends one.</p> : (
@@ -722,7 +731,7 @@ export default function App() {
         )}
       </section>
 
-      <section className="lower-grid">
+      <section id="activity" className="lower-grid">
         <article className="panel"><p className="eyebrow">SCREEN ACTIVITY</p><h3>Screen on/off history</h3>{screenEvents.length === 0 ? <p className="muted small-text">No screen events have been shared yet. This requires the device owner to grant Screen Events consent and Android Usage Access.</p> : <div className="event-list">{screenEvents.slice(screenPage * 5, screenPage * 5 + 5).map((event) => <div className="event-row" key={event.id}><div><strong>{devices.find((device) => device.id === event.device_id)?.device_name ?? "Device"}</strong><small>{event.event_type === "screen_on" ? "Screen turned on" : "Screen turned off"}</small></div><time>{formatDate(event.event_at)}</time></div>)}</div>}<PageControls page={screenPage} setPage={setScreenPage} total={screenEvents.length} /></article>
         <article className="panel"><p className="eyebrow">APP TIME ESTIMATE</p><h3>Observed foreground time</h3><p className="muted small-text">Estimated from the consented foreground/background events currently synced to the dashboard. It may be incomplete if a sync or app transition was missed.</p>{usageSummary.length === 0 ? <p className="muted small-text">No complete app sessions are available yet.</p> : <div className="event-list">{usageSummary.slice(summaryPage * 5, summaryPage * 5 + 5).map((item) => <div className="event-row" key={`${item.deviceId}:${item.packageName}`}><div><strong>{item.appLabel}</strong><small>{devices.find((device) => device.id === item.deviceId)?.device_name ?? "Device"}</small></div><time>{formatDuration(item.totalMs)}</time></div>)}</div>}<PageControls page={summaryPage} setPage={setSummaryPage} total={usageSummary.length} /></article>
         <article className="panel"><p className="eyebrow">APP ACTIVITY</p><h3>Shared app usage</h3>{events.length === 0 ? <p className="muted small-text">No app-usage events have been shared yet. App usage remains optional and requires the device owner to enable Usage Access.</p> : <div className="event-list">{events.slice(usagePage * 5, usagePage * 5 + 5).map((event) => <div className="event-row" key={event.id}><div><strong>{event.app_label || event.package_name}</strong><small>{event.event_type === "foreground" ? "App opened" : "App left foreground"}</small></div><time>{formatDate(event.event_at)}</time></div>)}</div>}<PageControls page={usagePage} setPage={setUsagePage} total={events.length} /></article>
