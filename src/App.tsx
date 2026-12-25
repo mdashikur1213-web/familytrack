@@ -687,6 +687,18 @@ export default function App() {
             <div className="device-footer"><span>Last seen</span><strong>{formatDate(device.last_seen_at)}</strong></div>
             <div className="device-footer"><span>Last location</span><strong>{formatDate(device.last_location_at)}</strong></div>
             {latest && <div className="activity-preview"><span>Latest shared app event</span><strong>{latest.app_label || latest.package_name}</strong><small>{latest.event_type === "foreground" ? "Opened" : "Left app"} · {durationSince(latest.event_at)}</small></div>}
+            <details className="device-details">
+              <summary>View device details</summary>
+              <div className="device-details-grid">
+                <div><span>Connection</span><strong>{device.connectivity_state || "Unknown"}</strong></div>
+                <div><span>Location sharing</span><strong>{device.sharing_enabled ? "Enabled by owner" : "Paused by owner"}</strong></div>
+                <div><span>Location permission</span><strong>{device.location_permission || "Unknown"}</strong></div>
+                <div><span>GPS services</span><strong>{device.location_services_enabled == null ? "Unknown" : device.location_services_enabled ? "Enabled" : "Disabled"}</strong></div>
+                <div><span>Battery status</span><strong>{device.battery_percent == null ? "Not reported" : `${device.battery_percent}%${device.battery_charging ? " · Charging" : ""}`}</strong></div>
+                <div><span>Safe zones</span><strong>{safeZones.filter((zone) => zone.device_id === device.id && zone.enabled).length} enabled</strong></div>
+              </div>
+              <div className="device-detail-footnote">Sharing and permissions are controlled by the device owner from their Android app.</div>
+            </details>
           </article>;
         })}</section>}
 
