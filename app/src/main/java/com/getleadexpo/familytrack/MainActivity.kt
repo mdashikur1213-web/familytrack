@@ -14,6 +14,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -27,6 +28,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
@@ -43,6 +45,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -56,7 +60,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         SecureDeviceStorage.migrateLegacy(this)
-        setContent { MaterialTheme { Surface(Modifier.fillMaxSize()) { CalculatorHome() } } }
+        setContent { MaterialTheme { Surface(Modifier.fillMaxSize(), color = Color.Black, contentColor = Color.White) { CalculatorHome() } } }
     }
 }
 
@@ -69,13 +73,19 @@ private fun CalculatorHome() {
     var storedValue by remember { mutableStateOf<Double?>(null) }
     var pendingOperator by remember { mutableStateOf<String?>(null) }
     var replaceDisplay by remember { mutableStateOf(true) }
-    var pinDialog by remember { mutableStateOf(false) }
-    var pin by remember { mutableStateOf("") }
-    var pinError by remember { mutableStateOf("") }
     var ownerSettingsOpen by remember { mutableStateOf(false) }
 
     fun inputDigit(digit: String) {
-        display = if (replaceDisplay || display == "0") digit else display + digit
+        val next = if (replaceDisplay || display == "0") digit else display + digit
+        if (pendingOperator == null && next == "227744") {
+            display = "0"
+            storedValue = null
+            pendingOperator = null
+            replaceDisplay = true
+            ownerSettingsOpen = true
+            return
+        }
+        display = next
         replaceDisplay = false
     }
     fun calculate() {
@@ -100,109 +110,56 @@ private fun CalculatorHome() {
     }
 
     Column(
-        Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 28.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp)
+        Modifier.fillMaxSize().background(Color.Black).padding(horizontal = 18.dp, vertical = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text("Calculator", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(32.dp))
-        Card(Modifier.fillMaxWidth()) {
-            Column(
-                Modifier.fillMaxWidth().padding(20.dp),
-                horizontalAlignment = Alignment.End,
-                verticalArrangement = Arrangement.Center
-            ) {
-                Text(" ", style = MaterialTheme.typography.labelSmall)
-                Text(
-                    display,
-                    modifier = Modifier.fillMaxWidth(),
-                    textAlign = TextAlign.End,
-                    style = MaterialTheme.typography.displayMedium,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1
-                )
-            }
+        Text("Calculator", style = MaterialTheme.typography.headlineSmall, color = Color.White)
+        Spacer(Modifier.height(110.dp))
+        Column(
+            Modifier.fillMaxWidth().height(112.dp).background(Color(0xFF171717), CircleShape).padding(horizontal = 24.dp),
+            horizontalAlignment = Alignment.End,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Text(display, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.End,
+                style = MaterialTheme.typography.displayMedium, color = Color.White, maxLines = 1)
         }
+        Spacer(Modifier.height(14.dp))
         val rows = listOf(
-            listOf("C", "⌫", "÷", "×"),
+            listOf("AC", "%", "⌫", "÷"),
             listOf("7", "8", "9", "×"),
             listOf("4", "5", "6", "−"),
             listOf("1", "2", "3", "+"),
-            listOf("±", "0", ".", "=")
+            listOf("√", "0", ".", "=")
         )
-        rows.forEachIndexed { rowIndex, row ->
+        rows.forEach { row ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                row.forEachIndexed { colIndex, key ->
+                row.forEach { key ->
+                    val isOperator = key in listOf("÷", "×", "−", "+", "=")
+                    val isUtility = key in listOf("AC", "%", "⌫", "√")
                     Button(
-                        modifier = Modifier.weight(1f).height(62.dp),
+                        modifier = Modifier.weight(1f).height(78.dp),
+                        shape = CircleShape,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (key == "=") Color(0xFFFF9800) else if (isOperator || isUtility) Color(0xFF626262) else Color(0xFF292929),
+                            contentColor = Color.White
+                        ),
                         onClick = {
                             when (key) {
-                                "C" -> { display = "0"; storedValue = null; pendingOperator = null; replaceDisplay = true }
+                                "AC" -> { display = "0"; storedValue = null; pendingOperator = null; replaceDisplay = true }
                                 "⌫" -> { display = if (display.length > 1) display.dropLast(1) else "0"; replaceDisplay = false }
-                                "±" -> { display = (display.toDoubleOrNull()?.times(-1.0) ?: 0.0).toString(); replaceDisplay = true }
+                                "%" -> { display = ((display.toDoubleOrNull() ?: 0.0) / 100.0).toString(); replaceDisplay = true }
+                                "√" -> { val value = display.toDoubleOrNull() ?: 0.0; display = if (value < 0) "Error" else kotlin.math.sqrt(value).toString(); replaceDisplay = true }
                                 "." -> if (replaceDisplay) { display = "0."; replaceDisplay = false } else if (!display.contains(".")) display += "."
-                                "+", "−", "×", "÷" -> {
-                                    storedValue = display.toDoubleOrNull()
-                                    pendingOperator = key
-                                    replaceDisplay = true
-                                }
+                                "+", "−", "×", "÷" -> { storedValue = display.toDoubleOrNull(); pendingOperator = key; replaceDisplay = true }
                                 "=" -> calculate()
                                 else -> inputDigit(key)
                             }
                         }
-                    ) { Text(key, style = MaterialTheme.typography.titleLarge) }
+                    ) { Text(key, style = MaterialTheme.typography.headlineSmall) }
                 }
             }
         }
         Spacer(Modifier.weight(1f))
-        OutlinedButton(
-            modifier = Modifier.fillMaxWidth(),
-            onClick = { pin = ""; pinError = ""; pinDialog = true }
-        ) { Text("FamilyTrack owner access") }
-        Text(
-            "Calculator",
-            modifier = Modifier.fillMaxWidth(),
-            textAlign = TextAlign.Center,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-    }
-
-    if (pinDialog) {
-        AlertDialog(
-            onDismissRequest = { pinDialog = false; pin = ""; pinError = "" },
-            title = { Text("Owner access") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Enter your owner PIN to open FamilyTrack settings.")
-                    OutlinedTextField(
-                        value = pin,
-                        onValueChange = { if (it.length <= 6 && it.all(Char::isDigit)) pin = it; pinError = "" },
-                        label = { Text("6-digit PIN") },
-                        singleLine = true,
-                        visualTransformation = PasswordVisualTransformation()
-                    )
-                    if (pinError.isNotBlank()) Text(pinError, color = MaterialTheme.colorScheme.error)
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    val digest = java.security.MessageDigest.getInstance("SHA-256")
-                        .digest(pin.toByteArray())
-                        .joinToString("") { "%02x".format(it) }
-                    if (digest == OWNER_PIN_SHA256) {
-                        pinDialog = false
-                        pin = ""
-                        ownerSettingsOpen = true
-                    } else {
-                        pinError = "Incorrect PIN. Try again."
-                        pin = ""
-                    }
-                }) { Text("Unlock") }
-            },
-            dismissButton = {
-                TextButton(onClick = { pinDialog = false; pin = ""; pinError = "" }) { Text("Cancel") }
-            }
-        )
     }
 }
 
