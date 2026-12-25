@@ -236,22 +236,11 @@ private fun FamilyTrackOwnerSettings(onBack: () -> Unit) {
         ActivityResultContracts.RequestMultiplePermissions()
     ) {
         locationPermission = hasLocationPermission(context)
-        notificationPermission = hasNotificationPermission(context)
-        if (locationPermission && notificationPermission) {
-            context.getSharedPreferences("familytrack_device", Context.MODE_PRIVATE)
-                .edit().putBoolean("location_sharing_active", true).apply()
-            context.startForegroundService(
-                Intent(context, LocationSharingService::class.java)
-                    .setAction(LocationSharingService.ACTION_START)
-            )
-            locationSharing = true
-            message = "Start requested. Confirm the ongoing FamilyTrack notification appears; if location services are off, enable them and retry."
+        if (locationPermission) {
+            FamilyTrackBackgroundSync.schedule(context)
+            message = "Location permission saved. Periodic location snapshots will be collected during background sync while location consent remains enabled. No continuous location service is started."
         } else {
-            error = if (!locationPermission) {
-                "Location permission is required. Allow approximate or precise location to continue."
-            } else {
-                "Notification permission is required so the active location service remains visible."
-            }
+            error = "Location permission is required. Allow approximate or precise location to enable periodic snapshots."
         }
     }
 
@@ -337,7 +326,7 @@ private fun FamilyTrackOwnerSettings(onBack: () -> Unit) {
             OutlinedTextField(deviceName, { deviceName = it }, label = { Text("Device name") }, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(code, { code = it.uppercase() }, label = { Text("One-time family pairing code") }, modifier = Modifier.fillMaxWidth())
 
-            ConsentToggle("Live location", location) { location = it }
+            ConsentToggle("Periodic location snapshots (not live tracking)", location) { location = it }
             ConsentToggle("Location history", locationHistory) { locationHistory = it }
             ConsentToggle("Battery and device status", deviceStatus) { deviceStatus = it }
             ConsentToggle("Safety alerts and SOS", alerts) { alerts = it }
@@ -390,7 +379,7 @@ private fun FamilyTrackOwnerSettings(onBack: () -> Unit) {
                         SecureDeviceStorage.putStringSet(context, "consent_categories", categories.toSet())
                         FamilyTrackBackgroundSync.schedule(context)
                         paired = true
-                        message = "Phone paired. Sharing has not started. Your pairing is saved on this phone. Location collection requires a separate visible start action and Android location permission."
+                        message = "Phone paired. Consented data sync runs automatically in the background. Periodic location snapshots require Android location permission and enabled location services."
                     }
                 }
             ) { Text(if (busy) "Connecting…" else "Accept consent and pair") }
@@ -402,7 +391,7 @@ private fun FamilyTrackOwnerSettings(onBack: () -> Unit) {
             }) { Text("Sign out") }
         } else {
             Text("This phone is paired", style = MaterialTheme.typography.titleLarge)
-            Text("Consent was recorded. Location sharing stays off until the device owner starts it.")
+            Text("Consent was recorded. Approved data syncs automatically in the background. Location is recorded periodically, not continuously.")
 
             val savedCategories = SecureDeviceStorage.getStringSet(context, "consent_categories")
             if ("device_status" in savedCategories) {
@@ -469,59 +458,39 @@ private fun FamilyTrackOwnerSettings(onBack: () -> Unit) {
             if ("location" in savedCategories || "location_history" in savedCategories) {
                 Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Location sharing", fontWeight = FontWeight.SemiBold)
-                        Text("When started, FamilyTrack uploads this phone's location approximately once per minute while sharing is active. GPS accuracy and update frequency depend on Android and device settings.")
+                        Text("Periodic location snapshots", fontWeight = FontWeight.SemiBold)
+                        Text("FamilyTrack records an occasional location during normal background sync (minimum interval is 15 minutes). It does not keep GPS running continuously or start a location foreground service. Android may delay sync, and a fresh location may not be available if location services are off.")
                         Text(if (locationPermission) "Location permission: enabled" else "Location permission: not enabled")
-                        Text(if (notificationPermission) "Notification permission: enabled" else "Notification permission: required")
-                        Text(if (locationSharing || LocationSharingService.isRunning) "Sharing status: ON" else "Sharing status: OFF")
-                        if (!locationSharing && !LocationSharingService.isRunning) {
+                        if (!locationPermission) {
                             Button(
                                 enabled = !busy,
                                 modifier = Modifier.fillMaxWidth(),
                                 onClick = {
-                                    val permissions = mutableListOf(
-                                        Manifest.permission.ACCESS_COARSE_LOCATION,
-                                        Manifest.permission.ACCESS_FINE_LOCATION
-                                    )
-                                    if (Build.VERSION.SDK_INT >= 33) {
-                                        permissions.add(Manifest.permission.POST_NOTIFICATIONS)
-                                    }
-                                    if (hasLocationPermission(context) && hasNotificationPermission(context)) {
-                                        context.getSharedPreferences("familytrack_device", Context.MODE_PRIVATE)
-                                            .edit().putBoolean("location_sharing_active", true).apply()
-                                        context.startForegroundService(
-                                            Intent(context, LocationSharingService::class.java)
-                                                .setAction(LocationSharingService.ACTION_START)
+                                    locationPermissionLauncher.launch(
+                                        arrayOf(
+                                            Manifest.permission.ACCESS_COARSE_LOCATION,
+                                            Manifest.permission.ACCESS_FINE_LOCATION
                                         )
-                                        locationSharing = true
-                                        message = "Start requested. Confirm the ongoing notification appears; if location services are off, enable them and retry."
-                                    } else {
-                                        locationPermissionLauncher.launch(permissions.toTypedArray())
-                                    }
+                                    )
                                 }
-                            ) { Text("Start Location Sharing") }
+                            ) { Text("Allow location for periodic snapshots") }
                         } else {
-                            Button(
+                            Text("Automatic snapshots: enabled with your location consent")
+                            OutlinedButton(
+                                enabled = !busy,
                                 modifier = Modifier.fillMaxWidth(),
                                 onClick = {
-                                    context.startService(
-                                        Intent(context, LocationSharingService::class.java)
-                                            .setAction(LocationSharingService.ACTION_STOP)
-                                    )
+                                    context.stopService(Intent(context, LocationSharingService::class.java))
+                                    FamilyTrackBackgroundSync.schedule(context)
                                     locationSharing = false
-                                    message = "Stop requested. Location sharing will turn off."
+                                    message = "Continuous location service stopped. Periodic snapshots remain enabled."
                                 }
-                            ) { Text("Stop Location Sharing") }
+                            ) { Text("Stop continuous location service") }
                         }
-                        TextButton(onClick = {
-                            locationSharing = LocationSharingService.isRunning
-                            locationPermission = hasLocationPermission(context)
-                            notificationPermission = hasNotificationPermission(context)
-                        }) { Text("Refresh sharing status") }
                     }
                 }
             } else {
-                Text("Location sharing was not included in the consent you granted. No location will be collected.")
+                Text("Location collection was not included in the consent you granted. No location will be collected.")
             }
 
             if ("app_usage" in savedCategories || "screen_events" in savedCategories) {
