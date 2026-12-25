@@ -113,6 +113,7 @@ function LocationMap({ latitude, longitude, accuracy }: { latitude: number; long
   const markerRef = useRef<any>(null);
   const accuracyRef = useRef<any>(null);
   const [mapMode, setMapMode] = useState<"street" | "satellite">("street");
+  const mapModeRef = useRef<"street" | "satellite">("street");
   useEffect(() => {
     let disposed = false;
     const setup = () => {
@@ -121,7 +122,8 @@ function LocationMap({ latitude, longitude, accuracy }: { latitude: number; long
       const map = L.map(mapElement.current).setView([latitude, longitude], 16);
       const street = L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: '&copy; OpenStreetMap contributors' });
       const satellite = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", { maxZoom: 19, attribution: 'Imagery &copy; Esri, Maxar, Earthstar Geographics' });
-      street.addTo(map);
+      const initialLayer = mapModeRef.current === "satellite" ? satellite : street;
+      initialLayer.addTo(map);
       const marker = L.marker([latitude, longitude]).addTo(map);
       const accuracyCircle = accuracy != null ? L.circle([latitude, longitude], { radius: accuracy, color: "#38a5ff", fillColor: "#38a5ff", fillOpacity: 0.12, weight: 2 }).addTo(map) : null;
       mapRef.current = map; layerRef.current = { street, satellite }; markerRef.current = marker; accuracyRef.current = accuracyCircle;
@@ -137,6 +139,7 @@ function LocationMap({ latitude, longitude, accuracy }: { latitude: number; long
     return () => { disposed = true; if (mapRef.current) mapRef.current.remove(); mapRef.current = null; layerRef.current = null; markerRef.current = null; accuracyRef.current = null; };
   }, []);
   useEffect(() => {
+    mapModeRef.current = mapMode;
     if (!mapRef.current || !layerRef.current) return;
     const { street, satellite } = layerRef.current;
     if (mapMode === "satellite") { mapRef.current.removeLayer(street); satellite.addTo(mapRef.current); }
