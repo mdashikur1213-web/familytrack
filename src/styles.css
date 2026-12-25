@@ -147,3 +147,67 @@ pre{white-space:pre-wrap;background:#0a1423;border:1px solid #263751;border-radi
 .safe-zone-map{width:100%;height:360px;border-radius:12px;border:1px solid #31445f;overflow:hidden;background:#17263a;z-index:0}
 .leaflet-container{font:12px "DM Sans",sans-serif}
 @media(max-width:700px){.safe-zone-map{height:300px}}
+
+
+/* FamilyTrack dashboard refresh */
+:root{color:#edf3ff;background:#080f1d}
+body{background:radial-gradient(ellipse at 85% -10%,rgba(53,111,190,.2),transparent 34%),radial-gradient(ellipse at 0% 35%,rgba(20,145,131,.08),transparent 28%),#080f1d}
+.app-shell{max-width:1320px;padding:0 34px 56px}
+.topbar{height:82px;border-bottom:1px solid rgba(130,160,198,.13)}
+.brand{font-size:18px;letter-spacing:-.04em}
+.brand-mark{background:linear-gradient(135deg,#5b8df7,#16b8a6);box-shadow:0 8px 24px #2469b855}
+.welcome-row{padding:42px 0 28px}
+.welcome-row h1{font-size:clamp(30px,4vw,42px);letter-spacing:-.055em}
+.welcome-row .muted{font-size:14px}
+.privacy-pill{background:#102c2a;border-color:#1e554d;color:#9be8d5;padding:10px 15px}
+.toolbar-card{padding:18px 20px;background:linear-gradient(135deg,rgba(22,37,60,.98),rgba(14,25,43,.98));border-color:#2b4160;border-radius:16px;box-shadow:0 18px 44px #0003}
+.toolbar-card label{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:#8fa5c2}
+.toolbar-card select{min-width:260px;margin-top:8px}
+.primary-button{background:linear-gradient(135deg,#397fe8,#2864d4);box-shadow:0 7px 18px #2469d533}
+.primary-button:hover{filter:brightness(1.1);transform:translateY(-1px)}
+.secondary-button{background:#1a2b45;border-color:#344b6c}
+.section-heading{margin:36px 0 18px}
+.section-heading h2,.location-panel-heading h2{font-size:22px}
+.overview-card,.device-card,.panel,.location-panel{background:linear-gradient(155deg,rgba(19,33,54,.98),rgba(12,22,39,.98));border-color:rgba(112,145,186,.2);border-radius:18px;box-shadow:0 12px 34px #0002}
+.overview-card{padding:20px;transition:border-color .2s,transform .2s}
+.overview-card:hover,.device-card:hover{border-color:#4774a8;transform:translateY(-2px)}
+.overview-card-head strong{font-size:15px}
+.overview-metrics{gap:16px}
+.overview-metrics span{font-size:10px;text-transform:uppercase;letter-spacing:.06em}
+.overview-metrics strong{font-size:13px}
+.device-grid{gap:18px}
+.device-card{padding:21px}
+.device-icon{background:linear-gradient(135deg,#193b5c,#1b3150);border:1px solid #31577c}
+.device-card h3{font-size:17px}
+.device-stats{border-color:#263b58}
+.device-stats span,.device-footer span{font-size:10px;text-transform:uppercase;letter-spacing:.04em}
+.location-panel{padding:24px;margin:22px 0}
+.location-panel-heading{margin-bottom:18px}
+.location-map-frame{height:420px;border:1px solid #2b4160}
+.safe-zone-panel{margin-top:22px}
+.safe-zone-form{padding:18px;background:#0b1729;border-color:#2b4160;border-radius:15px}
+.safe-zone-map{height:390px;border-color:#304967}
+.event-row{padding:14px 0}
+.event-row strong{font-size:13px}
+.event-row small,.event-row time{font-size:11px}
+.lower-grid{gap:18px;margin-top:22px}
+.panel{padding:23px}
+.eyebrow{color:#62d5c0;font-size:10px;letter-spacing:.16em}
+.notice.error{border-radius:12px}
+.footer-note{padding-top:18px;border-top:1px solid rgba(130,160,198,.12);color:#7386a2}
+@media(max-width:700px){
+ .app-shell{padding:0 16px 38px}
+ .topbar{height:68px}
+ .welcome-row{padding:30px 0 20px;gap:14px}
+ .welcome-row h1{font-size:30px}
+ .toolbar-card{padding:15px;gap:14px}
+ .toolbar-card label,.toolbar-card select{min-width:0;width:100%}
+ .toolbar-actions{display:grid;grid-template-columns:1fr 1fr;width:100%}
+ .toolbar-actions button{padding:11px 8px;font-size:12px}
+ .overview-grid{grid-template-columns:1fr}
+ .overview-card{padding:17px}
+ .location-panel{padding:16px}
+ .location-map-frame{height:330px}
+ .safe-zone-map{height:320px}
+ .panel{padding:18px}
+}
