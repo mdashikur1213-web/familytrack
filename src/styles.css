@@ -342,3 +342,14 @@ body{background:radial-gradient(ellipse at 85% -10%,rgba(53,111,190,.2),transpar
 .alert-row-actions{display:grid;justify-items:end;gap:6px;flex:0 0 auto}
 .alert-row-actions .text-button{font-size:11px}
 @media(max-width:520px){.alert-heading-row{align-items:flex-start}.alert-row{align-items:flex-start}.alert-row-actions time{max-width:110px}}
+
+
+/* Interactive location map with street and satellite layers */
+.location-map-shell{position:relative;overflow:hidden;border:1px solid #2b4160;border-radius:13px;background:#17263a}
+.location-leaflet-map{display:block;width:100%;height:420px;background:#17263a}
+.location-map-switch{position:absolute;z-index:500;top:12px;left:12px;display:flex;gap:4px;padding:4px;border:1px solid rgba(20,35,55,.45);border-radius:10px;background:rgba(9,17,29,.92);box-shadow:0 5px 18px #0004}
+.location-map-switch button{border:0;border-radius:7px;padding:8px 12px;background:transparent;color:#d6e2f2;font-size:11px;font-weight:700}
+.location-map-switch button.active{background:#327fe4;color:#fff}
+.location-map-attribution{position:absolute;z-index:450;right:0;bottom:0;padding:4px 7px;background:rgba(8,15,29,.78);color:#e3eaf4;font-size:9px}
+.location-map-shell .leaflet-control-attribution{font-size:9px}
+@media(max-width:700px){.location-leaflet-map{height:330px}}
