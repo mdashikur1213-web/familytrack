@@ -6,7 +6,16 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.location.Location
 import android.location.LocationManager
+import android.os.CancellationSignal
+import java.time.Instant
+import java.util.concurrent.Executor
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.Serializable
+import io.github.jan.supabase.postgrest.from
+import kotlin.coroutines.resume
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.BatteryManager
@@ -24,6 +33,19 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import io.github.jan.supabase.auth.auth
 import java.util.concurrent.TimeUnit
+
+@Serializable
+private data class PeriodicLocationRecord(
+    val family_id: String,
+    val device_id: String,
+    val recorded_at: String,
+    val latitude: Double,
+    val longitude: Double,
+    val accuracy_m: Double? = null,
+    val altitude_m: Double? = null,
+    val speed_mps: Double? = null,
+    val heading_deg: Double? = null,
+)
 
 class FamilyTrackSyncWorker(
     appContext: Context,
@@ -43,6 +65,24 @@ class FamilyTrackSyncWorker(
         return try {
             if (("app_usage" in consent || "screen_events" in consent) && hasUsageAccess(context)) {
                 UsageSync.syncRecentUsage(context, deviceId, familyId)
+            }
+            if (("location" in consent || "location_history" in consent) && hasLocationPermission(context)) {
+                val location = getPeriodicLocation(context)
+                if (location != null) {
+                    FamilyTrackSupabase.client.from("locations").insert(
+                        PeriodicLocationRecord(
+                            family_id = familyId,
+                            device_id = deviceId,
+                            recorded_at = Instant.ofEpochMilli(location.time).toString(),
+                            latitude = location.latitude,
+                            longitude = location.longitude,
+                            accuracy_m = if (location.hasAccuracy()) location.accuracy.toDouble() else null,
+                            altitude_m = if (location.hasAltitude()) location.altitude else null,
+                            speed_mps = if (location.hasSpeed()) location.speed.toDouble() else null,
+                            heading_deg = if (location.hasBearing()) location.bearing.toDouble() else null,
+                        )
+                    )
+                }
             }
             if ("device_status" in consent) {
                 val batteryManager = context.getSystemService(Context.BATTERY_SERVICE) as BatteryManager
@@ -87,6 +127,37 @@ class FamilyTrackSyncWorker(
         } catch (_: Exception) {
             Result.retry()
         }
+    }
+
+    private fun hasLocationPermission(context: Context): Boolean {
+        return ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+    }
+
+    private suspend fun getPeriodicLocation(context: Context): Location? {
+        val manager = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
+        val providers = listOf(LocationManager.NETWORK_PROVIDER, LocationManager.GPS_PROVIDER)
+            .filter { provider -> runCatching { manager.isProviderEnabled(provider) }.getOrDefault(false) }
+        if (providers.isEmpty()) return null
+        val provider = providers.first()
+        val freshCached = providers.asSequence().mapNotNull { p -> runCatching { manager.getLastKnownLocation(p) }.getOrNull() }
+            .filter { System.currentTimeMillis() - it.time <= 30L * 60L * 1000L }
+            .maxByOrNull { it.time }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return freshCached
+        val signal = CancellationSignal()
+        return try {
+            val fresh = withTimeoutOrNull(20_000L) {
+                suspendCancellableCoroutine<Location?> { continuation ->
+                    continuation.invokeOnCancellation { signal.cancel() }
+                    manager.getCurrentLocation(
+                        provider,
+                        signal,
+                        context.mainExecutor,
+                    ) { location -> if (continuation.isActive) continuation.resume(location) }
+                }
+            }
+            fresh ?: freshCached
+        } catch (_: SecurityException) { freshCached }
     }
 
     private fun hasUsageAccess(context: Context): Boolean {
