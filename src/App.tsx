@@ -106,6 +106,61 @@ declare global {
   interface Window { L?: any }
 }
 
+function LocationMap({ latitude, longitude, accuracy }: { latitude: number; longitude: number; accuracy: number | null }) {
+  const mapElement = useRef<HTMLDivElement | null>(null);
+  const mapRef = useRef<any>(null);
+  const layerRef = useRef<any>(null);
+  const markerRef = useRef<any>(null);
+  const accuracyRef = useRef<any>(null);
+  const [mapMode, setMapMode] = useState<"street" | "satellite">("street");
+  useEffect(() => {
+    let disposed = false;
+    const setup = () => {
+      if (disposed || !mapElement.current || !window.L || mapRef.current) return;
+      const L = window.L;
+      const map = L.map(mapElement.current).setView([latitude, longitude], 16);
+      const street = L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: '&copy; OpenStreetMap contributors' });
+      const satellite = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", { maxZoom: 19, attribution: 'Imagery &copy; Esri, Maxar, Earthstar Geographics' });
+      street.addTo(map);
+      const marker = L.marker([latitude, longitude]).addTo(map);
+      const accuracyCircle = accuracy != null ? L.circle([latitude, longitude], { radius: accuracy, color: "#38a5ff", fillColor: "#38a5ff", fillOpacity: 0.12, weight: 2 }).addTo(map) : null;
+      mapRef.current = map; layerRef.current = { street, satellite }; markerRef.current = marker; accuracyRef.current = accuracyCircle;
+      window.setTimeout(() => map.invalidateSize(), 100);
+    };
+    if (window.L) setup();
+    else {
+      const existing = document.querySelector<HTMLScriptElement>('script[data-familytrack-leaflet]');
+      const script = existing ?? document.createElement("script");
+      if (!existing) { script.src = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"; script.async = true; script.dataset.familytrackLeaflet = "true"; document.head.appendChild(script); }
+      script.addEventListener("load", setup);
+    }
+    return () => { disposed = true; if (mapRef.current) mapRef.current.remove(); mapRef.current = null; layerRef.current = null; markerRef.current = null; accuracyRef.current = null; };
+  }, []);
+  useEffect(() => {
+    if (!mapRef.current || !layerRef.current) return;
+    const { street, satellite } = layerRef.current;
+    if (mapMode === "satellite") { mapRef.current.removeLayer(street); satellite.addTo(mapRef.current); }
+    else { mapRef.current.removeLayer(satellite); street.addTo(mapRef.current); }
+  }, [mapMode]);
+  useEffect(() => {
+    if (!mapRef.current || !markerRef.current) return;
+    markerRef.current.setLatLng([latitude, longitude]);
+    mapRef.current.setView([latitude, longitude], mapRef.current.getZoom(), { animate: false });
+    if (accuracy != null) {
+      if (accuracyRef.current) accuracyRef.current.setLatLng([latitude, longitude]).setRadius(accuracy);
+      else accuracyRef.current = window.L.circle([latitude, longitude], { radius: accuracy, color: "#38a5ff", fillColor: "#38a5ff", fillOpacity: 0.12, weight: 2 }).addTo(mapRef.current);
+    } else if (accuracyRef.current) { mapRef.current.removeLayer(accuracyRef.current); accuracyRef.current = null; }
+  }, [latitude, longitude, accuracy]);
+  return <div className="location-map-shell">
+    <div className="location-map-switch" role="group" aria-label="Map type">
+      <button type="button" className={mapMode === "street" ? "active" : ""} onClick={() => setMapMode("street")}>Map</button>
+      <button type="button" className={mapMode === "satellite" ? "active" : ""} onClick={() => setMapMode("satellite")}>Satellite</button>
+    </div>
+    <div ref={mapElement} className="location-leaflet-map" aria-label="Shared device location map" />
+    <div className="location-map-attribution">{mapMode === "satellite" ? "Satellite imagery © Esri, Maxar and contributors" : "© OpenStreetMap contributors"}</div>
+  </div>;
+}
+
 function SafeZoneMap({ latitude, longitude, radius, onPick }: {
   latitude: number; longitude: number; radius: number; onPick: (lat: number, lng: number) => void;
 }) {
@@ -656,17 +711,11 @@ export default function App() {
 
       <section id="locations" className="location-panel">
         <div className="location-panel-heading">
-          <div><p className="eyebrow">CONSENTED GPS UPDATES</p><h2>Live location map</h2><p className="muted small-text">Consented locations update automatically as new GPS points arrive. The map refreshes with dashboard data; selected coordinates and map tiles are requested from OpenStreetMap.</p></div>
+          <div><p className="eyebrow">CONSENTED GPS UPDATES</p><h2>Live location map</h2><p className="muted small-text">Consented locations update automatically as new GPS points arrive. Switch between street map and satellite imagery.</p></div>
           {mapDevices.length > 0 && <label className="map-device-select">Device<select value={selectedLocation?.device_id ?? mapDevices[0].id} onChange={(event) => setMapDeviceId(event.target.value)}>{mapDevices.map((device) => <option key={device.id} value={device.id}>{device.device_name}</option>)}</select></label>}
         </div>
         {!selectedLocation ? <div className="map-empty"><h3>No location has been shared yet</h3><p className="muted">The device owner must grant location consent and press Start Location Sharing on their Android phone.</p></div> : <>
-          <iframe
-            className="location-map-frame"
-            title="Shared device location map"
-            loading="lazy"
-            referrerPolicy="no-referrer"
-            src={`https://www.openstreetmap.org/export/embed.html?bbox=${selectedLocation.longitude - 0.012},${selectedLocation.latitude - 0.012},${selectedLocation.longitude + 0.012},${selectedLocation.latitude + 0.012}&layer=mapnik&marker=${selectedLocation.latitude},${selectedLocation.longitude}`}
-          />
+          <LocationMap latitude={selectedLocation.latitude} longitude={selectedLocation.longitude} accuracy={selectedLocation.accuracy_m} />
           <div className="location-map-meta">
             <span><strong>{mapDevices.find((device) => device.id === selectedLocation.device_id)?.device_name ?? "Device"}</strong><small>Last update: {formatDate(selectedLocation.recorded_at)}</small></span>
             <span><strong>{selectedLocation.latitude.toFixed(5)}, {selectedLocation.longitude.toFixed(5)}</strong><small>Accuracy: {selectedLocation.accuracy_m == null ? "Not reported" : `±${Math.round(selectedLocation.accuracy_m)} m`}</small></span>
