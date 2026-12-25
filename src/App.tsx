@@ -512,6 +512,48 @@ export default function App() {
     }
   }
 
+  async function disconnectDevice(device: Device) {
+    const confirmed = window.confirm(`Disconnect "${device.device_name}"? It will stop appearing as a connected device and the server will reject future uploads. Existing history will be retained.`);
+    if (!confirmed) return;
+    setBusy(true);
+    setError("");
+    try {
+      const revokedAt = new Date().toISOString();
+      const { error: revokeError } = await supabase
+        .from("devices")
+        .update({ revoked_at: revokedAt, sharing_enabled: false, is_online: false, connectivity_state: "offline" })
+        .eq("id", device.id)
+        .eq("family_id", familyId)
+        .is("revoked_at", null);
+      if (revokeError) throw revokeError;
+      await loadFamilyData(familyId);
+    } catch (reason) {
+      setError(readableError(reason));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function permanentlyDeleteDevice(device: Device) {
+    const confirmed = window.confirm(`Permanently delete "${device.device_name}" and its linked location, app-usage, screen-event and safe-zone records? This cannot be undone. Existing alerts may remain without a linked device name.`);
+    if (!confirmed) return;
+    setBusy(true);
+    setError("");
+    try {
+      const { error: deleteError } = await supabase
+        .from("devices")
+        .delete()
+        .eq("id", device.id)
+        .eq("family_id", familyId);
+      if (deleteError) throw deleteError;
+      await loadFamilyData(familyId);
+    } catch (reason) {
+      setError(readableError(reason));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function renameDevice(event: FormEvent<HTMLFormElement>, deviceId: string) {
     event.preventDefault();
     const nextName = renameDeviceName.trim();
@@ -775,6 +817,10 @@ export default function App() {
               </div>
               <div className="device-detail-footnote">Sharing and permissions are controlled by the device owner from their Android app.</div>
             </details>
+            <div className="device-management-actions">
+              <button type="button" className="text-button" disabled={busy} onClick={() => disconnectDevice(device)}>Disconnect device</button>
+              <button type="button" className="text-button danger-text-button" disabled={busy} onClick={() => permanentlyDeleteDevice(device)}>Permanently delete</button>
+            </div>
           </article>;
         })}</section>}
 
