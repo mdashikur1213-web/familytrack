@@ -239,6 +239,9 @@ export default function App() {
   const [screenEvents, setScreenEvents] = useState<ScreenEvent[]>([]);
   const [safeZones, setSafeZones] = useState<SafeZone[]>([]);
   const [safeZoneName, setSafeZoneName] = useState("Home");
+  const [safeZonePlaceQuery, setSafeZonePlaceQuery] = useState("");
+  const [safeZonePlaceBusy, setSafeZonePlaceBusy] = useState(false);
+  const [safeZonePlaceMessage, setSafeZonePlaceMessage] = useState("");
   const [safeZoneDeviceId, setSafeZoneDeviceId] = useState("all");
   const [safeZoneLatitude, setSafeZoneLatitude] = useState("25.7191209");
   const [safeZoneLongitude, setSafeZoneLongitude] = useState("89.4247919");
@@ -280,6 +283,7 @@ export default function App() {
   }, []);
 
   const loadFamilyData = useCallback(async (id: string) => {
+    const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
     const [deviceResult, eventResult, locationResult, alertResult, screenResult, safeZoneResult] = await Promise.all([
       supabase.from("devices")
         .select("id, device_name, is_online, sharing_enabled, location_permission, location_services_enabled, connectivity_state, battery_percent, battery_charging, last_seen_at, last_location_at")
@@ -289,21 +293,25 @@ export default function App() {
       supabase.from("app_usage_events")
         .select("id, device_id, app_label, package_name, event_type, event_at")
         .eq("family_id", id)
+        .gte("event_at", sevenDaysAgo)
         .order("event_at", { ascending: false })
         .limit(500),
       supabase.from("locations")
         .select("id, device_id, recorded_at, latitude, longitude, accuracy_m")
         .eq("family_id", id)
+        .gte("recorded_at", sevenDaysAgo)
         .order("recorded_at", { ascending: false })
         .limit(250),
       supabase.from("alerts")
         .select("id, device_id, alert_type, message, created_at, read_at")
         .eq("family_id", id)
+        .gte("created_at", sevenDaysAgo)
         .order("created_at", { ascending: false })
         .limit(30),
       supabase.from("screen_events")
         .select("id, device_id, event_type, event_at")
         .eq("family_id", id)
+        .gte("event_at", sevenDaysAgo)
         .order("event_at", { ascending: false })
         .limit(30),
       supabase.from("safe_zones")
@@ -599,6 +607,33 @@ export default function App() {
     setBusy(false);
   }
 
+  async function findSafeZonePlace() {
+    const query = safeZonePlaceQuery.trim();
+    if (!query) {
+      setSafeZonePlaceMessage("Enter a place name, address or postal code.");
+      return;
+    }
+    setSafeZonePlaceBusy(true);
+    setSafeZonePlaceMessage("");
+    try {
+      const response = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q=${encodeURIComponent(query)}`);
+      if (!response.ok) throw new Error("Place search is temporarily unavailable. Try again or tap the map.");
+      const results = await response.json() as Array<{ lat: string; lon: string; display_name?: string }>;
+      const match = results[0];
+      if (!match) {
+        setSafeZonePlaceMessage("No matching place found. Try a fuller address or postal code.");
+        return;
+      }
+      setSafeZoneLatitude(Number(match.lat).toFixed(7));
+      setSafeZoneLongitude(Number(match.lon).toFixed(7));
+      setSafeZonePlaceMessage(match.display_name ? `Selected: ${match.display_name}` : "Place selected. Review the map marker before saving.");
+    } catch (reason) {
+      setSafeZonePlaceMessage(readableError(reason));
+    } finally {
+      setSafeZonePlaceBusy(false);
+    }
+  }
+
   async function createSafeZone(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const latitude = Number(safeZoneLatitude);
@@ -753,7 +788,7 @@ export default function App() {
 
     {selectedFamily && <>
       <section id="overview" className="live-overview">
-        <div className="section-heading"><div><p className="eyebrow">LIVE DEVICE OVERVIEW</p><h2>Family status at a glance</h2></div><span className="muted small-text">Realtime + 30-second refresh</span></div>
+        <div className="section-heading"><div><p className="eyebrow">LIVE DEVICE OVERVIEW</p><h2>Family status at a glance</h2><p className="muted small-text">Activity, locations and alerts below show the latest 7 days. Older records remain in the database.</p></div><span className="muted small-text">Realtime + 30-second refresh</span></div>
         {devices.length === 0 ? <p className="muted small-text">Pair a device to see its live status.</p> : <div className="overview-grid">{devices.map((device) => {
           const latestApp = latestByDevice.get(device.id);
           const lastScreen = screenEvents.find((event) => event.device_id === device.id);
@@ -869,9 +904,14 @@ export default function App() {
       <section id="safe-zones" className="panel safe-zone-panel">
         <p className="eyebrow">SAFE ZONE CONFIGURATION</p>
         <h3>Map-based safe zone</h3>
-        <p className="muted small-text">Search or zoom the map, then tap the exact centre. The zone is saved for all paired devices by default. Exit and return alerts are checked during each consented periodic location sync.</p>
+        <p className="muted small-text">Find a place by name, address or postal code, or tap the map to set its centre. The zone can be applied to all paired devices. Exit and return alerts are checked when the device reports a consented location update.</p>
         {devices.length > 0 && <form className="safe-zone-form" onSubmit={createSafeZone}>
           <label>Zone name<input value={safeZoneName} onChange={(event) => setSafeZoneName(event.target.value)} maxLength={100} placeholder="Home, school, office" required /></label>
+          <div className="safe-zone-place-search">
+            <label>Find place or postal code<input value={safeZonePlaceQuery} onChange={(event) => setSafeZonePlaceQuery(event.target.value)} maxLength={200} placeholder="e.g. Kaunia Railway Station or 5440" /></label>
+            <button type="button" className="secondary-button" disabled={safeZonePlaceBusy || !safeZonePlaceQuery.trim()} onClick={findSafeZonePlace}>{safeZonePlaceBusy ? "Searching…" : "Find place"}</button>
+          </div>
+          {safeZonePlaceMessage && <p className="muted small-text" role="status">{safeZonePlaceMessage}</p>}
           <label>Apply to<select value={safeZoneDeviceId} onChange={(event) => setSafeZoneDeviceId(event.target.value)}><option value="all">All paired devices</option>{devices.map((device) => <option key={device.id} value={device.id}>{device.device_name}</option>)}</select></label>
           <div className="safe-zone-map-wrap">
             <div className="safe-zone-map-help">Tap the map to choose the safe zone centre. Drag/zoom to find the right place.</div>
