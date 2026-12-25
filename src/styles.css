@@ -360,3 +360,20 @@ body{background:radial-gradient(ellipse at 85% -10%,rgba(53,111,190,.2),transpar
 .device-management-actions .text-button{font-size:.78rem}
 .danger-text-button{color:#ff9b9b}
 .danger-text-button:hover{color:#ffd0d0}
+
+
+.safe-zone-place-search {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: end;
+}
+.safe-zone-place-search .secondary-button {
+  min-height: 44px;
+  white-space: nowrap;
+}
+@media (max-width: 560px) {
+  .safe-zone-place-search {
+    grid-template-columns: 1fr;
+  }
+}
