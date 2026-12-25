@@ -211,3 +211,52 @@ body{background:radial-gradient(ellipse at 85% -10%,rgba(53,111,190,.2),transpar
  .safe-zone-map{height:320px}
  .panel{padding:18px}
 }
+
+
+/* Dashboard section navigation */
+.dashboard-nav {
+  position: sticky;
+  top: 12px;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  max-width: 100%;
+  margin: 18px 0 22px;
+  padding: 8px;
+  overflow-x: auto;
+  border: 1px solid rgba(148, 163, 184, .2);
+  border-radius: 16px;
+  background: rgba(12, 19, 33, .92);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, .2);
+  backdrop-filter: blur(16px);
+}
+.dashboard-nav a {
+  flex: 0 0 auto;
+  padding: 9px 14px;
+  border-radius: 10px;
+  color: #aab8cb;
+  font-size: .86rem;
+  font-weight: 650;
+  text-decoration: none;
+  transition: background .18s ease, color .18s ease;
+}
+.dashboard-nav a:hover,
+.dashboard-nav a:focus-visible {
+  color: #f8fbff;
+  background: rgba(56, 165, 255, .16);
+  outline: none;
+}
+#overview, #locations, #devices, #safe-zones, #alerts, #activity {
+  scroll-margin-top: 92px;
+}
+@media (max-width: 640px) {
+  .dashboard-nav {
+    top: 6px;
+    width: 100%;
+    margin: 12px 0 18px;
+    border-radius: 13px;
+  }
+  .dashboard-nav a { padding: 9px 11px; font-size: .8rem; }
+}
