@@ -35,6 +35,12 @@ import io.github.jan.supabase.auth.auth
 import java.util.concurrent.TimeUnit
 
 @Serializable
+private data class DeviceSyncAuthorization(
+    val id: String,
+    val revoked_at: String? = null,
+)
+
+@Serializable
 private data class PeriodicLocationRecord(
     val family_id: String,
     val device_id: String,
@@ -83,6 +89,21 @@ class FamilyTrackSyncWorker(
         }
 
         return try {
+            // Re-check server-side device revocation before every background upload.
+            // This prevents stale local consent from keeping a disconnected device active.
+            val authorization = FamilyTrackSupabase.client.from("devices")
+                .select {
+                    filter {
+                        eq("id", deviceId)
+                        eq("family_id", familyId)
+                    }
+                }.decodeList<DeviceSyncAuthorization>().firstOrNull()
+            if (authorization == null || authorization.revoked_at != null) {
+                SecureDeviceStorage.clearPairing(context)
+                FamilyTrackBackgroundSync.cancel(context)
+                return Result.success()
+            }
+
             if (("app_usage" in consent || "screen_events" in consent) && hasUsageAccess(context)) {
                 UsageSync.syncRecentUsage(context, deviceId, familyId)
             }
