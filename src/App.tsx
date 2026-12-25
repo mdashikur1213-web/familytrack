@@ -652,6 +652,31 @@ export default function App() {
     }
   }
 
+  function exportFamilyData() {
+    if (!selectedFamily) return;
+    const payload = {
+      export_version: 1,
+      exported_at: new Date().toISOString(),
+      family: selectedFamily,
+      note: "This export contains the records currently loaded in the dashboard. Activity is limited to the latest 500 app-usage events, 250 locations, 30 alerts and 30 screen events.",
+      devices,
+      locations,
+      app_usage_events: events,
+      screen_events: screenEvents,
+      alerts,
+      safe_zones: safeZones,
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `familytrack-${selectedFamily.name.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-")}-export-${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  }
+
   async function signOut() {
     await supabase.auth.signOut();
     setPairingCode("");
@@ -707,7 +732,7 @@ export default function App() {
 
     {families.length > 0 && <section className="toolbar-card">
       <div><label htmlFor="family-select">Active family</label><select id="family-select" value={familyId} onChange={(event) => { setFamilyId(event.target.value); setPairingCode(""); }}><option value="">Choose family</option>{families.map((family) => <option key={family.id} value={family.id}>{family.name}</option>)}</select></div>
-      <div className="toolbar-actions"><button className="secondary-button" onClick={() => loadFamilyData(familyId).catch((reason) => setError(readableError(reason)))} disabled={!familyId}>↻ Refresh data</button><button className="primary-button" disabled={!familyId || busy} onClick={createPairingCode}>＋ Add device</button></div>
+      <div className="toolbar-actions"><button className="secondary-button" onClick={() => loadFamilyData(familyId).catch((reason) => setError(readableError(reason)))} disabled={!familyId}>↻ Refresh data</button><button className="secondary-button" disabled={!familyId} onClick={exportFamilyData}>↓ Export data</button><button className="primary-button" disabled={!familyId || busy} onClick={createPairingCode}>＋ Add device</button></div>
     </section>}
 
     {selectedFamily && <nav className="dashboard-nav" aria-label="Dashboard sections">
