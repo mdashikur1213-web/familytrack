@@ -32,6 +32,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -60,7 +61,22 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         SecureDeviceStorage.migrateLegacy(this)
-        setContent { MaterialTheme { Surface(Modifier.fillMaxSize(), color = Color.Black, contentColor = Color.White) { CalculatorHome() } } }
+        setContent {
+            MaterialTheme(colorScheme = darkColorScheme(
+                primary = Color(0xFF8B6BD6),
+                onPrimary = Color.White,
+                background = Color.Black,
+                onBackground = Color.White,
+                surface = Color(0xFF121212),
+                onSurface = Color.White,
+                error = Color(0xFFFF6B6B),
+                onError = Color.Black,
+            )) {
+                Surface(Modifier.fillMaxSize(), color = Color.Black, contentColor = Color.White) {
+                    CalculatorHome()
+                }
+            }
+        }
     }
 }
 
@@ -246,7 +262,13 @@ private fun FamilyTrackOwnerSettings(onBack: () -> Unit) {
         } else if (!signedIn) {
             Text("Device owner account", style = MaterialTheme.typography.titleLarge)
             OutlinedTextField(email, { email = it }, label = { Text("Email") }, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(password, { password = it }, label = { Text("Password") }, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(
+                value = password,
+                onValueChange = { password = it },
+                label = { Text("Password") },
+                visualTransformation = PasswordVisualTransformation(),
+                modifier = Modifier.fillMaxWidth()
+            )
             Button(
                 enabled = !busy && email.isNotBlank() && password.length >= 8,
                 modifier = Modifier.fillMaxWidth(),
