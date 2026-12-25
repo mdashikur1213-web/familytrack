@@ -111,6 +111,66 @@ function PageControls({ page, setPage, total }: { page: number; setPage: (page: 
   return <div className="pagination"><button className="secondary-button compact" disabled={page === 0} onClick={() => setPage(Math.max(0, page - 1))}>Previous</button><span>Page {page + 1} of {pages}</span><button className="secondary-button compact" disabled={page >= pages - 1} onClick={() => setPage(Math.min(pages - 1, page + 1))}>Next</button></div>;
 }
 
+
+declare global {
+  interface Window { L?: any }
+}
+
+function SafeZoneMap({ latitude, longitude, radius, onPick }: {
+  latitude: number; longitude: number; radius: number; onPick: (lat: number, lng: number) => void;
+}) {
+  const mapElement = useRef<HTMLDivElement | null>(null);
+  const mapRef = useRef<any>(null);
+  const markerRef = useRef<any>(null);
+  const circleRef = useRef<any>(null);
+  const onPickRef = useRef(onPick);
+  onPickRef.current = onPick;
+
+  useEffect(() => {
+    let disposed = false;
+    const setup = () => {
+      if (disposed || !mapElement.current || !window.L || mapRef.current) return;
+      const L = window.L;
+      const map = L.map(mapElement.current).setView([latitude, longitude], 14);
+      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        maxZoom: 19, attribution: '&copy; OpenStreetMap contributors'
+      }).addTo(map);
+      const marker = L.marker([latitude, longitude]).addTo(map);
+      const circle = L.circle([latitude, longitude], { radius, color: "#38a5ff", fillColor: "#38a5ff", fillOpacity: 0.13 }).addTo(map);
+      map.on("click", (event: any) => {
+        const lat = event.latlng.lat as number;
+        const lng = event.latlng.lng as number;
+        marker.setLatLng([lat, lng]);
+        circle.setLatLng([lat, lng]);
+        onPickRef.current(lat, lng);
+      });
+      mapRef.current = map; markerRef.current = marker; circleRef.current = circle;
+      window.setTimeout(() => map.invalidateSize(), 100);
+    };
+    if (window.L) setup();
+    else {
+      const existing = document.querySelector<HTMLScriptElement>('script[data-familytrack-leaflet]');
+      const script = existing ?? document.createElement("script");
+      if (!existing) {
+        script.src = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js";
+        script.async = true;
+        script.dataset.familytrackLeaflet = "true";
+        document.head.appendChild(script);
+      }
+      script.addEventListener("load", setup);
+    }
+    return () => { disposed = true; if (mapRef.current) { mapRef.current.remove(); mapRef.current = null; markerRef.current = null; circleRef.current = null; } };
+  }, []);
+
+  useEffect(() => {
+    if (!mapRef.current || !markerRef.current || !circleRef.current) return;
+    markerRef.current.setLatLng([latitude, longitude]);
+    circleRef.current.setLatLng([latitude, longitude]).setRadius(radius);
+  }, [latitude, longitude, radius]);
+
+  return <div ref={mapElement} className="safe-zone-map" aria-label="Select safe zone centre by tapping the map" />;
+}
+
 export default function App() {
   const [session, setSession] = useState<Session | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
@@ -130,11 +190,11 @@ export default function App() {
   const [alerts, setAlerts] = useState<SafetyAlert[]>([]);
   const [screenEvents, setScreenEvents] = useState<ScreenEvent[]>([]);
   const [safeZones, setSafeZones] = useState<SafeZone[]>([]);
-  const [safeZoneName, setSafeZoneName] = useState("");
-  const [safeZoneDeviceId, setSafeZoneDeviceId] = useState("");
-  const [safeZoneLatitude, setSafeZoneLatitude] = useState("");
-  const [safeZoneLongitude, setSafeZoneLongitude] = useState("");
-  const [safeZoneRadius, setSafeZoneRadius] = useState("250");
+  const [safeZoneName, setSafeZoneName] = useState("Home");
+  const [safeZoneDeviceId, setSafeZoneDeviceId] = useState("all");
+  const [safeZoneLatitude, setSafeZoneLatitude] = useState("25.7191209");
+  const [safeZoneLongitude, setSafeZoneLongitude] = useState("89.4247919");
+  const [safeZoneRadius, setSafeZoneRadius] = useState("2000");
   const [mapDeviceId, setMapDeviceId] = useState("");
   const [pairingCode, setPairingCode] = useState("");
   const [pairingExpiry, setPairingExpiry] = useState("");
@@ -430,25 +490,28 @@ export default function App() {
     const latitude = Number(safeZoneLatitude);
     const longitude = Number(safeZoneLongitude);
     const radius = Number(safeZoneRadius);
-    if (!familyId || !safeZoneDeviceId || !safeZoneName.trim() ||
+    const targetDevices = safeZoneDeviceId === "all" ? devices : devices.filter((device) => device.id === safeZoneDeviceId);
+    if (!familyId || targetDevices.length === 0 || !safeZoneName.trim() ||
         !Number.isFinite(latitude) || latitude < -90 || latitude > 90 ||
         !Number.isFinite(longitude) || longitude < -180 || longitude > 180 ||
         !Number.isInteger(radius) || radius < 50 || radius > 10000) {
-      setError("Enter a name, device, valid coordinates and a radius from 50 to 10,000 metres.");
+      setError("Choose at least one paired device, a name, valid map coordinates and a radius from 50 to 10,000 metres.");
       return;
     }
     setBusy(true);
     setError("");
     try {
-      const { error: insertError } = await supabase.from("safe_zones").insert({
-        family_id: familyId,
-        device_id: safeZoneDeviceId,
-        name: safeZoneName.trim(),
-        center_latitude: latitude,
-        center_longitude: longitude,
-        radius_m: radius,
-        enabled: true,
-      });
+      const { error: insertError } = await supabase.from("safe_zones").insert(
+        targetDevices.map((device) => ({
+          family_id: familyId,
+          device_id: device.id,
+          name: safeZoneName.trim(),
+          center_latitude: latitude,
+          center_longitude: longitude,
+          radius_m: radius,
+          enabled: true,
+        }))
+      );
       if (insertError) throw insertError;
       setSafeZoneName("");
       setSafeZoneLatitude("");
@@ -630,21 +693,24 @@ export default function App() {
 
       <section className="panel safe-zone-panel">
         <p className="eyebrow">SAFE ZONE CONFIGURATION</p>
-        <h3>Saved safe zones</h3>
-        <p className="muted small-text">Configure places for a paired device. Entry and exit alerts require the device owner to grant both Location and Safe Zones consent and start location sharing. Real-device verification is still required.</p>
+        <h3>Map-based safe zone</h3>
+        <p className="muted small-text">Search or zoom the map, then tap the exact centre. The zone is saved for all paired devices by default. Exit and return alerts are checked during each consented periodic location sync.</p>
         {devices.length > 0 && <form className="safe-zone-form" onSubmit={createSafeZone}>
           <label>Zone name<input value={safeZoneName} onChange={(event) => setSafeZoneName(event.target.value)} maxLength={100} placeholder="Home, school, office" required /></label>
-          <label>Paired device<select value={safeZoneDeviceId} onChange={(event) => setSafeZoneDeviceId(event.target.value)} required><option value="">Choose device</option>{devices.map((device) => <option key={device.id} value={device.id}>{device.device_name}</option>)}</select></label>
-          <div className="safe-zone-coordinate-row">
-            <label>Latitude<input type="number" min="-90" max="90" step="any" value={safeZoneLatitude} onChange={(event) => setSafeZoneLatitude(event.target.value)} placeholder="23.8103" required /></label>
-            <label>Longitude<input type="number" min="-180" max="180" step="any" value={safeZoneLongitude} onChange={(event) => setSafeZoneLongitude(event.target.value)} placeholder="90.4125" required /></label>
+          <label>Apply to<select value={safeZoneDeviceId} onChange={(event) => setSafeZoneDeviceId(event.target.value)}><option value="all">All paired devices</option>{devices.map((device) => <option key={device.id} value={device.id}>{device.device_name}</option>)}</select></label>
+          <div className="safe-zone-map-wrap">
+            <div className="safe-zone-map-help">Tap the map to choose the safe zone centre. Drag/zoom to find the right place.</div>
+            <SafeZoneMap latitude={Number(safeZoneLatitude)} longitude={Number(safeZoneLongitude)} radius={Number(safeZoneRadius)} onPick={(lat, lng) => { setSafeZoneLatitude(lat.toFixed(7)); setSafeZoneLongitude(lng.toFixed(7)); }} />
           </div>
-          <label>Radius (metres)<input type="number" min="50" max="10000" step="1" value={safeZoneRadius} onChange={(event) => setSafeZoneRadius(event.target.value)} required /></label>
-          <button className="primary-button" disabled={busy}>Save safe zone</button>
+          <div className="safe-zone-coordinate-row">
+            <label>Latitude<input type="number" min="-90" max="90" step="any" value={safeZoneLatitude} onChange={(event) => setSafeZoneLatitude(event.target.value)} required /></label>
+            <label>Longitude<input type="number" min="-180" max="180" step="any" value={safeZoneLongitude} onChange={(event) => setSafeZoneLongitude(event.target.value)} required /></label>
+          </div>
+          <label>Radius<select value={safeZoneRadius} onChange={(event) => setSafeZoneRadius(event.target.value)}><option value="500">500 metres</option><option value="1000">1 km</option><option value="2000">2 km</option><option value="3000">3 km</option><option value="5000">5 km</option></select></label>
+          <button className="primary-button" disabled={busy}>Save safe zone{safeZoneDeviceId === "all" ? " for all devices" : ""}</button>
         </form>}
         {safeZones.length === 0 ? <p className="muted small-text">No safe zones configured yet.</p> : <div className="event-list">{safeZones.map((zone) => <div className="event-row" key={zone.id}><div><strong>{zone.name}</strong><small>{devices.find((device) => device.id === zone.device_id)?.device_name ?? "Device"} · {zone.center_latitude.toFixed(5)}, {zone.center_longitude.toFixed(5)} · {zone.radius_m} m</small></div><button className="text-button" disabled={busy} onClick={() => deleteSafeZone(zone.id)}>Remove</button></div>)}</div>}
       </section>
-
       <section className="panel alert-panel">
         <p className="eyebrow">SAFETY ALERTS</p>
         <h3>Family alerts</h3>
