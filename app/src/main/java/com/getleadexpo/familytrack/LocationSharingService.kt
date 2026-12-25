@@ -37,7 +37,7 @@ private data class SafeZoneRow(
 )
 
 @Serializable
-private data class SafeZoneAlertRecord(
+private data class LocationServiceSafeZoneAlertRecord(
     val family_id: String,
     val device_id: String,
     val alert_type: String,
@@ -215,7 +215,7 @@ class LocationSharingService : Service() {
             serviceScope.launch {
                 runCatching {
                     FamilyTrackSupabase.client.from("alerts").insert(
-                        SafeZoneAlertRecord(
+                        LocationServiceSafeZoneAlertRecord(
                             family_id = currentFamilyId,
                             device_id = currentDeviceId,
                             alert_type = if (insideNow) "safe_zone_enter" else "safe_zone_exit",
