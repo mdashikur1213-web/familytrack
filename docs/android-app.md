@@ -42,7 +42,7 @@ Only the Supabase publishable key belongs in the Android client. Never put a sec
 - The notification includes a Stop action. The app also has an in-app Stop control.
 - Pairing never starts location sharing automatically. No location is collected until the owner starts it.
 - If permission is revoked or the location provider is unavailable, collection may stop. The owner can reopen the app, check permissions and start again.
-- Location sharing remains a separate, visible foreground service started by the device owner. Android may stop or restrict it after reboot, force-stop, permission changes or battery-management actions; the owner may need to reopen the app and start sharing again.
+- Location sharing remains a separate, visible foreground service started by the device owner. Its persistent Android notification is configured as low-importance, silent and minimal; Android still displays the foreground-service status and the owner retains a Stop action. Android may stop or restrict it after reboot, force-stop, permission changes or battery-management actions; the owner may need to reopen the app and start sharing again.
 
 ## Consent and Android limits
 
