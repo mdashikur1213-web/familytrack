@@ -317,6 +317,12 @@ private fun FamilyTrackOwnerSettings(onBack: () -> Unit) {
             ConsentToggle("Battery and device status", deviceStatus) { deviceStatus = it }
             ConsentToggle("Safety alerts and SOS", alerts) { alerts = it }
             ConsentToggle("Safe-zone events", safeZones) { safeZones = it }
+            if (safeZones && !location && !locationHistory) {
+                Text(
+                    "Safe-zone events need periodic location snapshots or location history. Select one of those categories too, or turn safe-zone events off.",
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
             ConsentToggle("Screen on/off events", screenEvents) { screenEvents = it }
             ConsentToggle("App usage (foreground app events)", appUsage) { appUsage = it }
 
@@ -343,6 +349,7 @@ private fun FamilyTrackOwnerSettings(onBack: () -> Unit) {
             Button(
                 enabled = !busy && ownerConsent && code.isNotBlank() &&
                     (location || locationHistory || deviceStatus || alerts || safeZones || screenEvents || appUsage) &&
+                    (!safeZones || location || locationHistory) &&
                     (!(appUsage || screenEvents) || usageAccess),
                 modifier = Modifier.fillMaxWidth(),
                 onClick = {
