@@ -281,10 +281,9 @@ class LocationSharingService : Service() {
             .select {
                 filter {
                     eq("device_id", currentDeviceId)
-                    isNull("revoked_at")
                 }
             }.decodeList<ActiveDeviceConsent>()
-        val activeCategories = activeConsents.flatMap { it.categories }.toSet()
+        val activeCategories = activeConsents.filter { it.revoked_at == null }.flatMap { it.categories }.toSet()
         return requiredCategories.any { it in activeCategories } &&
             ("location" in activeCategories || "location_history" in activeCategories)
     }
