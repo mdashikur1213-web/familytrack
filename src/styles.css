@@ -353,3 +353,10 @@ body{background:radial-gradient(ellipse at 85% -10%,rgba(53,111,190,.2),transpar
 .location-map-attribution{position:absolute;z-index:450;right:0;bottom:0;padding:4px 7px;background:rgba(8,15,29,.78);color:#e3eaf4;font-size:9px}
 .location-map-shell .leaflet-control-attribution{font-size:9px}
 @media(max-width:700px){.location-leaflet-map{height:330px}}
+
+
+/* Device lifecycle actions */
+.device-management-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px;padding-top:12px;border-top:1px solid rgba(148,163,184,.14)}
+.device-management-actions .text-button{font-size:.78rem}
+.danger-text-button{color:#ff9b9b}
+.danger-text-button:hover{color:#ffd0d0}
