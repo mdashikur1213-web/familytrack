@@ -193,6 +193,7 @@ export default function App() {
   const [screenPage, setScreenPage] = useState(0);
   const [usagePage, setUsagePage] = useState(0);
   const [alertPage, setAlertPage] = useState(0);
+  const [alertFilter, setAlertFilter] = useState<"all" | "unread" | "read">("all");
   const [locationPage, setLocationPage] = useState(0);
   const [summaryPage, setSummaryPage] = useState(0);
 
@@ -371,6 +372,9 @@ export default function App() {
       .slice(0, 8);
   }, [events]);
 
+  const unreadAlerts = useMemo(() => alerts.filter((alert) => alert.read_at == null).length, [alerts]);
+  const filteredAlerts = useMemo(() => alerts.filter((alert) => alertFilter === "all" || (alertFilter === "unread" ? alert.read_at == null : alert.read_at != null)), [alerts, alertFilter]);
+
   const mapDevices = useMemo(
     () => devices.filter((device) => locations.some((point) => point.device_id === device.id)),
     [devices, locations],
@@ -473,6 +477,26 @@ export default function App() {
     } finally {
       setBusy(false);
     }
+  }
+
+  async function markAlertRead(alertId: string) {
+    if (!familyId) return;
+    setError("");
+    const readAt = new Date().toISOString();
+    const { error: updateError } = await supabase.from("alerts").update({ read_at: readAt }).eq("id", alertId).eq("family_id", familyId).is("read_at", null);
+    if (updateError) { setError(readableError(updateError)); return; }
+    setAlerts((current) => current.map((alert) => alert.id === alertId ? { ...alert, read_at: readAt } : alert));
+  }
+
+  async function markAllAlertsRead() {
+    if (!familyId || unreadAlerts === 0) return;
+    setBusy(true);
+    setError("");
+    const readAt = new Date().toISOString();
+    const { error: updateError } = await supabase.from("alerts").update({ read_at: readAt }).eq("family_id", familyId).is("read_at", null);
+    if (updateError) setError(readableError(updateError));
+    else setAlerts((current) => current.map((alert) => alert.read_at == null ? { ...alert, read_at: readAt } : alert));
+    setBusy(false);
   }
 
   async function createSafeZone(event: FormEvent<HTMLFormElement>) {
@@ -724,21 +748,24 @@ export default function App() {
       </section>
       <section id="alerts" className="panel alert-panel">
         <p className="eyebrow">SAFETY ALERTS</p>
-        <h3>Family alerts</h3>
-        {alerts.length === 0 ? <p className="muted small-text">No safety alerts have been shared yet. SOS alerts appear here when a paired device owner sends one.</p> : (
+        <div className="alert-heading-row"><div><h3>Family alerts</h3><p className="muted small-text">{unreadAlerts} unread alert{unreadAlerts === 1 ? "" : "s"}</p></div><button className="secondary-button compact" onClick={markAllAlertsRead} disabled={busy || unreadAlerts === 0}>Mark all read</button></div>
+        <div className="alert-filter-row" role="group" aria-label="Filter alerts">
+          {(["all", "unread", "read"] as const).map((filter) => <button key={filter} className={alertFilter === filter ? "alert-filter active" : "alert-filter"} onClick={() => { setAlertFilter(filter); setAlertPage(0); }}>{filter === "all" ? `All (${alerts.length})` : filter === "unread" ? `Unread (${unreadAlerts})` : `Read (${alerts.length - unreadAlerts})`}</button>)}
+        </div>
+        {filteredAlerts.length === 0 ? <p className="muted small-text">{alerts.length === 0 ? "No safety alerts have been shared yet. SOS alerts appear here when a paired device owner sends one." : "No alerts match this filter."}</p> : (
           <>
           <div className="event-list">
-            {alerts.slice(alertPage * 5, alertPage * 5 + 5).map((alert) => (
-              <div className="event-row" key={alert.id}>
+            {filteredAlerts.slice(alertPage * 5, alertPage * 5 + 5).map((alert) => (
+              <div className={alert.read_at == null ? "event-row alert-row unread" : "event-row alert-row"} key={alert.id}>
                 <div>
-                  <strong>{alert.alert_type === "sos" ? "SOS emergency alert" : alert.alert_type.replaceAll("_", " ")}</strong>
+                  <strong>{alert.alert_type === "sos" ? "SOS emergency alert" : alert.alert_type.replaceAll("_", " ")}{alert.read_at == null && <span className="unread-dot" aria-label="Unread" />}</strong>
                   <small>{devices.find((device) => device.id === alert.device_id)?.device_name ?? "Family device"} · {alert.message ?? "No additional message"}</small>
                 </div>
-                <time>{formatDate(alert.created_at)}</time>
+                <div className="alert-row-actions"><time>{formatDate(alert.created_at)}</time>{alert.read_at == null && <button className="text-button" onClick={() => markAlertRead(alert.id)}>Mark read</button>}</div>
               </div>
             ))}
           </div>
-          <PageControls page={alertPage} setPage={setAlertPage} total={alerts.length} />
+          <PageControls page={alertPage} setPage={setAlertPage} total={filteredAlerts.length} />
           </>
         )}
       </section>
