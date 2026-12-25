@@ -86,6 +86,7 @@ private const val OWNER_PIN_SHA256 = "be047526f349d3d077bd0e5c1ce7b80a8bfd8a1bbd
 @Composable
 private fun CalculatorHome() {
     var display by remember { mutableStateOf("0") }
+    var calculationLine by remember { mutableStateOf("") }
     var storedValue by remember { mutableStateOf<Double?>(null) }
     var pendingOperator by remember { mutableStateOf<String?>(null) }
     var replaceDisplay by remember { mutableStateOf(true) }
@@ -116,6 +117,7 @@ private fun CalculatorHome() {
         }
         display = if (result.isNaN() || result.isInfinite()) "Error" else
             if (result % 1.0 == 0.0) result.toLong().toString() else result.toString()
+        calculationLine = ""
         storedValue = null
         pendingOperator = null
         replaceDisplay = true
@@ -132,10 +134,15 @@ private fun CalculatorHome() {
         Text("Calculator", style = MaterialTheme.typography.headlineSmall, color = Color.White)
         Spacer(Modifier.height(110.dp))
         Column(
-            Modifier.fillMaxWidth().height(112.dp).background(Color(0xFF171717), CircleShape).padding(horizontal = 24.dp),
+            Modifier.fillMaxWidth().height(132.dp).background(Color(0xFF171717), CircleShape).padding(horizontal = 24.dp),
             horizontalAlignment = Alignment.End,
             verticalArrangement = Arrangement.Center
         ) {
+            if (calculationLine.isNotEmpty()) {
+                Text(calculationLine, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.End,
+                    style = MaterialTheme.typography.titleLarge, color = Color(0xFF9A9A9A), maxLines = 1)
+                Spacer(Modifier.height(3.dp))
+            }
             Text(display, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.End,
                 style = MaterialTheme.typography.displayMedium, color = Color.White, maxLines = 1)
         }
@@ -161,12 +168,12 @@ private fun CalculatorHome() {
                         ),
                         onClick = {
                             when (key) {
-                                "AC" -> { display = "0"; storedValue = null; pendingOperator = null; replaceDisplay = true }
+                                "AC" -> { display = "0"; calculationLine = ""; storedValue = null; pendingOperator = null; replaceDisplay = true }
                                 "⌫" -> { display = if (display.length > 1) display.dropLast(1) else "0"; replaceDisplay = false }
                                 "%" -> { display = ((display.toDoubleOrNull() ?: 0.0) / 100.0).toString(); replaceDisplay = true }
                                 "√" -> { val value = display.toDoubleOrNull() ?: 0.0; display = if (value < 0) "Error" else kotlin.math.sqrt(value).toString(); replaceDisplay = true }
                                 "." -> if (replaceDisplay) { display = "0."; replaceDisplay = false } else if (!display.contains(".")) display += "."
-                                "+", "−", "×", "÷" -> { storedValue = display.toDoubleOrNull(); pendingOperator = key; replaceDisplay = true }
+                                "+", "−", "×", "÷" -> { storedValue = display.toDoubleOrNull(); pendingOperator = key; calculationLine = "${display} ${key}"; replaceDisplay = true }
                                 "=" -> calculate()
                                 else -> inputDigit(key)
                             }
