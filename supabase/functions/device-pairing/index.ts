@@ -263,6 +263,16 @@ export default {
       if (categories.length < 1 || categories.some((v) => !ALLOWED_CATEGORIES.has(v))) {
         return json({ error: "Choose at least one valid consent category" }, 400);
       }
+      const uniqueCategories = [...new Set(categories)];
+      if (
+        uniqueCategories.includes("safe_zones") &&
+        !uniqueCategories.includes("location") &&
+        !uniqueCategories.includes("location_history")
+      ) {
+        return json({
+          error: "Safe-zone events require the device owner to also consent to periodic location snapshots or location history.",
+        }, 400);
+      }
 
       const codeHash = await sha256(code);
       const { data, error } = await ctx.supabaseAdmin.rpc("redeem_pairing_code", {
