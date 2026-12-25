@@ -47,6 +47,26 @@ private data class PeriodicLocationRecord(
     val heading_deg: Double? = null,
 )
 
+@Serializable
+private data class SafeZoneRecord(
+    val id: String,
+    val family_id: String,
+    val device_id: String,
+    val name: String,
+    val center_latitude: Double,
+    val center_longitude: Double,
+    val radius_m: Int,
+    val enabled: Boolean,
+)
+
+@Serializable
+private data class SafeZoneAlertRecord(
+    val family_id: String,
+    val device_id: String,
+    val alert_type: String,
+    val message: String,
+)
+
 class FamilyTrackSyncWorker(
     appContext: Context,
     params: WorkerParameters,
@@ -82,6 +102,9 @@ class FamilyTrackSyncWorker(
                             heading_deg = if (location.hasBearing()) location.bearing.toDouble() else null,
                         )
                     )
+                    if ("safe_zones" in consent && (location.hasAccuracy().not() || location.accuracy <= 500f)) {
+                        checkSafeZones(context, deviceId, familyId, location)
+                    }
                 }
             }
             if ("device_status" in consent) {
@@ -126,6 +149,49 @@ class FamilyTrackSyncWorker(
             Result.success()
         } catch (_: Exception) {
             Result.retry()
+        }
+    }
+
+    private suspend fun checkSafeZones(context: Context, deviceId: String, familyId: String, location: Location) {
+        val zones = FamilyTrackSupabase.client.from("safe_zones")
+            .select {
+                filter {
+                    eq("device_id", deviceId)
+                    eq("family_id", familyId)
+                    eq("enabled", true)
+                }
+            }.decodeList<SafeZoneRecord>()
+        val prefs = context.getSharedPreferences("familytrack_safe_zone_state", Context.MODE_PRIVATE)
+        for (zone in zones) {
+            val results = FloatArray(1)
+            Location.distanceBetween(
+                location.latitude, location.longitude,
+                zone.center_latitude, zone.center_longitude,
+                results
+            )
+            val outside = results[0] > zone.radius_m
+            val key = "zone_${zone.id}_outside"
+            val previousOutside = prefs.getBoolean(key, false)
+            if (outside && !previousOutside) {
+                FamilyTrackSupabase.client.from("alerts").insert(
+                    SafeZoneAlertRecord(
+                        family_id = familyId,
+                        device_id = deviceId,
+                        alert_type = "safe_zone_exit",
+                        message = "${zone.name}: device location is outside the ${zone.radius_m} m safe zone."
+                    )
+                )
+            } else if (!outside && previousOutside) {
+                FamilyTrackSupabase.client.from("alerts").insert(
+                    SafeZoneAlertRecord(
+                        family_id = familyId,
+                        device_id = deviceId,
+                        alert_type = "safe_zone_enter",
+                        message = "${zone.name}: device location is back inside the safe zone."
+                    )
+                )
+            }
+            prefs.edit().putBoolean(key, outside).apply()
         }
     }
 
