@@ -40,23 +40,6 @@ private data class ActiveDeviceConsent(
 )
 
 @Serializable
-private data class SafeZoneRow(
-    val id: String,
-    val name: String,
-    val center_latitude: Double,
-    val center_longitude: Double,
-    val radius_m: Int,
-)
-
-@Serializable
-private data class LocationServiceSafeZoneAlertRecord(
-    val family_id: String,
-    val device_id: String,
-    val alert_type: String,
-    val message: String,
-)
-
-@Serializable
 private data class LocationRecord(
     val family_id: String,
     val device_id: String,
@@ -75,9 +58,6 @@ class LocationSharingService : Service() {
     private var locationListener: LocationListener? = null
     private var deviceId: String? = null
     private var familyId: String? = null
-    private var safeZonesEnabled = false
-    private var safeZones: List<SafeZoneRow> = emptyList()
-    private var lastSafeZoneRefreshAt = 0L
     private var lastAuthorizationCheckAt = 0L
     private var authorizationCheckInFlight = false
 
@@ -100,7 +80,6 @@ class LocationSharingService : Service() {
         deviceId = SecureDeviceStorage.getString(this, "device_id")
         familyId = SecureDeviceStorage.getString(this, "family_id")
         val consent = SecureDeviceStorage.getStringSet(this, "consent_categories")
-        safeZonesEnabled = "safe_zones" in consent
         if (deviceId.isNullOrBlank() || familyId.isNullOrBlank() ||
             ("location" !in consent && "location_history" !in consent) ||
             !hasLocationPermission()
@@ -118,7 +97,6 @@ class LocationSharingService : Service() {
                     return@launch
                 }
                 FamilyTrackSupabase.setLocationSharing(deviceId!!, true)
-                if (safeZonesEnabled) runCatching { refreshSafeZones() }
                 startLocationUpdates()
             } catch (_: Exception) {
                 runCatching { FamilyTrackSupabase.setLocationSharing(deviceId!!, false) }
@@ -155,10 +133,6 @@ class LocationSharingService : Service() {
         val listener = object : LocationListener {
             override fun onLocationChanged(location: Location) {
                 checkAuthorizationIfDue()
-                if (safeZonesEnabled) {
-                    evaluateSafeZones(location)
-                    refreshSafeZonesIfNeeded()
-                }
                 uploadLocation(location)
             }
             @Deprecated("Deprecated by Android")
@@ -182,70 +156,6 @@ class LocationSharingService : Service() {
         }
     }
 
-    private suspend fun refreshSafeZones() {
-        val currentDeviceId = deviceId ?: return
-        val loaded = FamilyTrackSupabase.client.from("safe_zones").select {
-            filter {
-                eq("device_id", currentDeviceId)
-                eq("enabled", true)
-            }
-        }.decodeList<SafeZoneRow>()
-        safeZones = loaded
-        lastSafeZoneRefreshAt = System.currentTimeMillis()
-    }
-
-    private fun refreshSafeZonesIfNeeded() {
-        if (System.currentTimeMillis() - lastSafeZoneRefreshAt < SAFE_ZONE_REFRESH_MS) return
-        // Throttle failed refreshes too, so an offline device does not query on every GPS fix.
-        lastSafeZoneRefreshAt = System.currentTimeMillis()
-        serviceScope.launch {
-            runCatching { refreshSafeZones() }
-        }
-    }
-
-    private fun evaluateSafeZones(location: Location) {
-        val currentDeviceId = deviceId ?: return
-        val currentFamilyId = familyId ?: return
-        if (safeZones.isEmpty()) return
-        val prefs = getSharedPreferences("familytrack_safe_zones", Context.MODE_PRIVATE)
-
-        safeZones.forEach { zone ->
-            val distance = FloatArray(1)
-            Location.distanceBetween(
-                location.latitude,
-                location.longitude,
-                zone.center_latitude,
-                zone.center_longitude,
-                distance,
-            )
-            val insideNow = distance[0] <= zone.radius_m.toFloat()
-            val stateKey = "zone_${zone.id}_inside"
-            if (!prefs.contains(stateKey)) {
-                prefs.edit().putBoolean(stateKey, insideNow).apply()
-                return@forEach
-            }
-
-            val wasInside = prefs.getBoolean(stateKey, false)
-            if (wasInside == insideNow) return@forEach
-
-            // Persist the transition before enqueueing the alert to avoid duplicate alerts
-            // from rapid location callbacks while the network request is in flight.
-            prefs.edit().putBoolean(stateKey, insideNow).apply()
-            serviceScope.launch {
-                runCatching {
-                    FamilyTrackSupabase.client.from("alerts").insert(
-                        LocationServiceSafeZoneAlertRecord(
-                            family_id = currentFamilyId,
-                            device_id = currentDeviceId,
-                            alert_type = if (insideNow) "safe_zone_enter" else "safe_zone_exit",
-                            message = if (insideNow) "Entered safe zone: ${zone.name}" else "Exited safe zone: ${zone.name}",
-                        )
-                    )
-                }
-            }
-        }
-    }
-
     private fun checkAuthorizationIfDue() {
         val now = System.currentTimeMillis()
         if (now - lastAuthorizationCheckAt < AUTHORIZATION_CHECK_INTERVAL_MS || authorizationCheckInFlight) return
@@ -262,13 +172,8 @@ class LocationSharingService : Service() {
         val currentDeviceId = deviceId ?: return false
         val currentFamilyId = familyId ?: return false
         val consent = SecureDeviceStorage.getStringSet(this, "consent_categories")
-        val requiredCategories = buildSet {
-            if ("location" in consent || "location_history" in consent) {
-                add("location")
-                add("location_history")
-            }
-            if ("safe_zones" in consent) add("safe_zones")
-        }
+        return ("location" in consent && "location" in activeCategories) ||
+            ("location_history" in consent && "location_history" in activeCategories)
         val device = FamilyTrackSupabase.client.from("devices")
             .select {
                 filter {
@@ -284,8 +189,6 @@ class LocationSharingService : Service() {
                 }
             }.decodeList<ActiveDeviceConsent>()
         val activeCategories = activeConsents.filter { it.revoked_at == null }.flatMap { it.categories }.toSet()
-        return requiredCategories.any { it in activeCategories } &&
-            ("location" in activeCategories || "location_history" in activeCategories)
     }
 
     private fun uploadLocation(location: Location) {
@@ -397,7 +300,6 @@ class LocationSharingService : Service() {
         private const val UPDATE_INTERVAL_MS = 60_000L
         private const val MIN_DISTANCE_METERS = 0f
         private const val MAX_LAST_KNOWN_AGE_MS = 15L * 60L * 1000L
-        private const val SAFE_ZONE_REFRESH_MS = 15L * 60L * 1000L
-        private const val AUTHORIZATION_CHECK_INTERVAL_MS = 2L * 60L * 1000L
+undefined        private const val AUTHORIZATION_CHECK_INTERVAL_MS = 2L * 60L * 1000L
     }
 }
