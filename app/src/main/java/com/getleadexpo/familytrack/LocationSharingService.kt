@@ -28,6 +28,18 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 
 @Serializable
+private data class ActiveDeviceAuthorization(
+    val id: String,
+    val revoked_at: String? = null,
+)
+
+@Serializable
+private data class ActiveDeviceConsent(
+    val categories: List<String> = emptyList(),
+    val revoked_at: String? = null,
+)
+
+@Serializable
 private data class SafeZoneRow(
     val id: String,
     val name: String,
@@ -66,6 +78,8 @@ class LocationSharingService : Service() {
     private var safeZonesEnabled = false
     private var safeZones: List<SafeZoneRow> = emptyList()
     private var lastSafeZoneRefreshAt = 0L
+    private var lastAuthorizationCheckAt = 0L
+    private var authorizationCheckInFlight = false
 
     override fun onCreate() {
         super.onCreate()
@@ -99,6 +113,10 @@ class LocationSharingService : Service() {
         isRunning = true
         serviceScope.launch {
             try {
+                if (!hasActiveServerAuthorization()) {
+                    stopSharing()
+                    return@launch
+                }
                 FamilyTrackSupabase.setLocationSharing(deviceId!!, true)
                 if (safeZonesEnabled) runCatching { refreshSafeZones() }
                 startLocationUpdates()
@@ -136,6 +154,7 @@ class LocationSharingService : Service() {
 
         val listener = object : LocationListener {
             override fun onLocationChanged(location: Location) {
+                checkAuthorizationIfDue()
                 if (safeZonesEnabled) {
                     evaluateSafeZones(location)
                     refreshSafeZonesIfNeeded()
@@ -225,6 +244,49 @@ class LocationSharingService : Service() {
                 }
             }
         }
+    }
+
+    private fun checkAuthorizationIfDue() {
+        val now = System.currentTimeMillis()
+        if (now - lastAuthorizationCheckAt < AUTHORIZATION_CHECK_INTERVAL_MS || authorizationCheckInFlight) return
+        lastAuthorizationCheckAt = now
+        authorizationCheckInFlight = true
+        serviceScope.launch {
+            val authorized = runCatching { hasActiveServerAuthorization() }.getOrDefault(false)
+            authorizationCheckInFlight = false
+            if (!authorized) stopSharing()
+        }
+    }
+
+    private suspend fun hasActiveServerAuthorization(): Boolean {
+        val currentDeviceId = deviceId ?: return false
+        val currentFamilyId = familyId ?: return false
+        val consent = SecureDeviceStorage.getStringSet(this, "consent_categories")
+        val requiredCategories = buildSet {
+            if ("location" in consent || "location_history" in consent) {
+                add("location")
+                add("location_history")
+            }
+            if ("safe_zones" in consent) add("safe_zones")
+        }
+        val device = FamilyTrackSupabase.client.from("devices")
+            .select {
+                filter {
+                    eq("id", currentDeviceId)
+                    eq("family_id", currentFamilyId)
+                }
+            }.decodeList<ActiveDeviceAuthorization>().firstOrNull()
+        if (device == null || device.revoked_at != null) return false
+        val activeConsents = FamilyTrackSupabase.client.from("device_consents")
+            .select {
+                filter {
+                    eq("device_id", currentDeviceId)
+                    isNull("revoked_at")
+                }
+            }.decodeList<ActiveDeviceConsent>()
+        val activeCategories = activeConsents.flatMap { it.categories }.toSet()
+        return requiredCategories.any { it in activeCategories } &&
+            ("location" in activeCategories || "location_history" in activeCategories)
     }
 
     private fun uploadLocation(location: Location) {
@@ -337,5 +399,6 @@ class LocationSharingService : Service() {
         private const val MIN_DISTANCE_METERS = 0f
         private const val MAX_LAST_KNOWN_AGE_MS = 15L * 60L * 1000L
         private const val SAFE_ZONE_REFRESH_MS = 15L * 60L * 1000L
+        private const val AUTHORIZATION_CHECK_INTERVAL_MS = 2L * 60L * 1000L
     }
 }
