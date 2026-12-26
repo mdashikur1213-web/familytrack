@@ -1,0 +1,58 @@
+name: FamilyTrack CI
+
+concurrency:
+  group: familytrack-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+on:
+  push:
+    branches: [main, feat/phase-1-foundation]
+  pull_request:
+    branches: [main]
+
+jobs:
+  web:
+    name: Web dashboard build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install web dependencies
+        run: npm install --no-audit --no-fund
+      - name: Build web dashboard
+        run: npm run build
+
+  android:
+    name: Android debug build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: "platform-tools"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.13"
+      - name: Install Android SDK 36
+        run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+      - name: Build Android debug APK
+        run: gradle :app:assembleDebug --no-daemon
+        env:
+          SUPABASE_URL: https://upuboltfwbwzauqscnfj.supabase.co
+          SUPABASE_PUBLISHABLE_KEY: sb_publishable_9xbuSSco8skYZ8eGdDxsqg_LgpwMQrk
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: familytrack-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
