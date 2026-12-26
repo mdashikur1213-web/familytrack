@@ -130,30 +130,6 @@ class FamilyTrackSyncWorker(
                 return Result.success()
             }
 
-            if (("app_usage" in consent || "screen_events" in consent) && hasUsageAccess(context)) {
-                UsageSync.syncRecentUsage(context, deviceId, familyId)
-            }
-            if (("location" in consent || "location_history" in consent) && hasLocationPermission(context)) {
-                val location = getPeriodicLocation(context)
-                if (location != null) {
-                    FamilyTrackSupabase.client.from("locations").insert(
-                        PeriodicLocationRecord(
-                            family_id = familyId,
-                            device_id = deviceId,
-                            recorded_at = Instant.ofEpochMilli(location.time).toString(),
-                            latitude = location.latitude,
-                            longitude = location.longitude,
-                            accuracy_m = if (location.hasAccuracy()) location.accuracy.toDouble() else null,
-                            altitude_m = if (location.hasAltitude()) location.altitude else null,
-                            speed_mps = if (location.hasSpeed()) location.speed.toDouble() else null,
-                            heading_deg = if (location.hasBearing()) location.bearing.toDouble() else null,
-                        )
-                    )
-                    if ("safe_zones" in consent && (location.hasAccuracy().not() || location.accuracy <= 500f)) {
-                        checkSafeZones(context, deviceId, familyId, location)
-                    }
-                }
-            }
             if ("device_status" in consent) {
                 val batteryManager = context.getSystemService(Context.BATTERY_SERVICE) as BatteryManager
                 val batteryPercent = batteryManager.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
@@ -192,6 +168,30 @@ class FamilyTrackSyncWorker(
                         p_connectivity_state = connectivity,
                     )
                 )
+            }
+            if (("app_usage" in consent || "screen_events" in consent) && hasUsageAccess(context)) {
+                UsageSync.syncRecentUsage(context, deviceId, familyId)
+            }
+            if (("location" in consent || "location_history" in consent) && hasLocationPermission(context)) {
+                val location = getPeriodicLocation(context)
+                if (location != null) {
+                    FamilyTrackSupabase.client.from("locations").insert(
+                        PeriodicLocationRecord(
+                            family_id = familyId,
+                            device_id = deviceId,
+                            recorded_at = Instant.ofEpochMilli(location.time).toString(),
+                            latitude = location.latitude,
+                            longitude = location.longitude,
+                            accuracy_m = if (location.hasAccuracy()) location.accuracy.toDouble() else null,
+                            altitude_m = if (location.hasAltitude()) location.altitude else null,
+                            speed_mps = if (location.hasSpeed()) location.speed.toDouble() else null,
+                            heading_deg = if (location.hasBearing()) location.bearing.toDouble() else null,
+                        )
+                    )
+                    if ("safe_zones" in consent && (location.hasAccuracy().not() || location.accuracy <= 500f)) {
+                        checkSafeZones(context, deviceId, familyId, location)
+                    }
+                }
             }
             Result.success()
         } catch (_: Exception) {
