@@ -322,7 +322,14 @@ private fun FamilyTrackOwnerSettings(onBack: () -> Unit) {
             Text("Connect this phone", style = MaterialTheme.typography.titleLarge)
             Text("Only the device owner should complete this step. Review every category before agreeing.")
             OutlinedTextField(deviceName, { deviceName = it }, label = { Text("Device name") }, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(code, { code = it.uppercase() }, label = { Text("One-time family pairing code") }, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(
+                value = code,
+                onValueChange = { raw -> code = raw.uppercase().filter { it in "ABCDEFGHJKLMNPQRSTUVWXYZ23456789" }.take(12) },
+                label = { Text("12-character one-time family pairing code") },
+                supportingText = { Text("Enter all 12 characters. Hyphens and spaces are ignored.") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
 
             ConsentToggle("Periodic location snapshots (not live tracking)", location) { location = it }
             ConsentToggle("Location history", locationHistory) { locationHistory = it }
