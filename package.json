@@ -11,7 +11,8 @@
   "dependencies": {
     "@supabase/supabase-js": "2.121.0",
     "react": "19.2.3",
-    "react-dom": "19.2.3"
+    "react-dom": "19.2.3",
+    "@erikmichelson/open-location-code-ts": "^1.0.0"
   },
   "devDependencies": {
     "@types/react": "19.2.7",
