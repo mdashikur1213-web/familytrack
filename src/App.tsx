@@ -112,7 +112,7 @@ function LocationMap({ latitude, longitude, accuracy }: { latitude: number; long
   const layerRef = useRef<any>(null);
   const markerRef = useRef<any>(null);
   const accuracyRef = useRef<any>(null);
-  const [mapMode, setMapMode] = useState<"street" | "satellite">("street");
+  const [mapMode, setMapMode] = useState<"street" | "satellite">("satellite");
   const mapModeRef = useRef<"street" | "satellite">("street");
   useEffect(() => {
     let disposed = false;
@@ -252,6 +252,8 @@ export default function App() {
   const [renameDeviceId, setRenameDeviceId] = useState("");
   const [renameDeviceName, setRenameDeviceName] = useState("");
   const [screenPage, setScreenPage] = useState(0);
+  const [devicePage, setDevicePage] = useState(0);
+  const [safeZonePage, setSafeZonePage] = useState(0);
   const [usagePage, setUsagePage] = useState(0);
   const [alertPage, setAlertPage] = useState(0);
   const [alertFilter, setAlertFilter] = useState<"all" | "unread" | "read">("all");
@@ -794,9 +796,11 @@ export default function App() {
           const lastScreen = screenEvents.find((event) => event.device_id === device.id);
           const latestSos = alerts.find((alert) => alert.device_id === device.id && alert.alert_type === "sos");
           const screenState = lastScreen ? (lastScreen.event_type === "screen_on" ? "ON" : "OFF") : "Unknown";
+          const seenFresh = device.last_seen_at != null && Date.now() - new Date(device.last_seen_at).getTime() < 5 * 60 * 1000;
+          const statusText = seenFresh ? (device.connectivity_state === "offline" ? "Last reported offline" : "Recently checked in") : "No recent check-in";
           const fresh = isLocationFresh(device.last_location_at);
           return <article className="overview-card" key={device.id}>
-            <div className="overview-card-head"><strong>{device.device_name}</strong><span className={device.is_online ? "status online" : "status offline"}><i />{device.is_online ? "Online" : "Offline"}</span></div>
+            <div className="overview-card-head"><strong>{device.device_name}</strong><span className={seenFresh && device.connectivity_state !== "offline" ? "status online" : "status stale"}><i />{statusText}</span></div>
             <div className="overview-metrics">
               <div><span>Screen</span><strong>{screenState}</strong></div>
               <div><span>Latest reported app</span><strong>{latestApp?.app_label || latestApp?.package_name || "No recent event"}</strong></div>
@@ -859,13 +863,13 @@ export default function App() {
 
       <section id="devices" className="section-heading"><div><p className="eyebrow">CONNECTED DEVICES</p><h2>{selectedFamily.name}</h2></div><span className="count-pill">{devices.length} devices</span></section>
       {devices.length === 0 ? <section className="empty-card compact-empty"><h3>No devices paired yet</h3><p className="muted">Create a one-time pairing code and let the device owner complete setup on their phone.</p></section> :
-        <section className="device-grid">{devices.map((device) => {
+        <section className="device-grid">{devices.slice(devicePage * 5, devicePage * 5 + 5).map((device) => {
           const latest = latestByDevice.get(device.id);
           const lastSeenFresh = device.last_seen_at != null && Date.now() - new Date(device.last_seen_at).getTime() < 5 * 60 * 1000;
           const deviceOnline = device.is_online && device.connectivity_state !== "offline" && lastSeenFresh;
-          const deviceStatusLabel = !device.last_seen_at ? "Unknown" : deviceOnline ? "Online" : "Offline";
+          const deviceStatusLabel = deviceOnline ? "Online" : lastSeenFresh && device.connectivity_state === "offline" ? "Last reported offline" : "No recent check-in";
           return <article className="device-card" key={device.id}>
-            <div className="device-card-top"><div className="device-icon">▣</div><span className={deviceOnline ? "status online" : "status offline"}><i />{deviceStatusLabel}</span></div>
+            <div className="device-card-top"><div className="device-icon">▣</div><span className={deviceOnline ? "status online" : "status stale"}><i />{deviceStatusLabel}</span></div>
             <h3>{device.device_name}</h3>
             {renameDeviceId === device.id ? (
               <form className="device-rename-form" onSubmit={(event) => renameDevice(event, device.id)}>
@@ -900,6 +904,7 @@ export default function App() {
             </div>
           </article>;
         })}</section>}
+      <PageControls page={devicePage} setPage={setDevicePage} total={devices.length} />
 
       <section id="safe-zones" className="panel safe-zone-panel">
         <p className="eyebrow">SAFE ZONE CONFIGURATION</p>
@@ -924,7 +929,8 @@ export default function App() {
           <label>Radius<select value={safeZoneRadius} onChange={(event) => setSafeZoneRadius(event.target.value)}><option value="500">500 metres</option><option value="1000">1 km</option><option value="2000">2 km</option><option value="3000">3 km</option><option value="5000">5 km</option></select></label>
           <button className="primary-button" disabled={busy}>Save safe zone{safeZoneDeviceId === "all" ? " for all devices" : ""}</button>
         </form>}
-        {safeZones.length === 0 ? <p className="muted small-text">No safe zones configured yet.</p> : <div className="event-list">{safeZones.map((zone) => <div className="event-row" key={zone.id}><div><strong>{zone.name}</strong><small>{devices.find((device) => device.id === zone.device_id)?.device_name ?? "Device"} · {zone.center_latitude.toFixed(5)}, {zone.center_longitude.toFixed(5)} · {zone.radius_m} m</small></div><button className="text-button" disabled={busy} onClick={() => deleteSafeZone(zone.id)}>Remove</button></div>)}</div>}
+        {safeZones.length === 0 ? <p className="muted small-text">No safe zones configured yet.</p> : <div className="event-list">{safeZones.slice(safeZonePage * 5, safeZonePage * 5 + 5).map((zone) => <div className="event-row" key={zone.id}><div><strong>{zone.name}</strong><small>{devices.find((device) => device.id === zone.device_id)?.device_name ?? "Device"} · {zone.center_latitude.toFixed(5)}, {zone.center_longitude.toFixed(5)} · {zone.radius_m} m</small></div><button className="text-button" disabled={busy} onClick={() => deleteSafeZone(zone.id)}>Remove</button></div>)}</div>}
+        <PageControls page={safeZonePage} setPage={setSafeZonePage} total={safeZones.length} />
       </section>
       <section id="alerts" className="panel alert-panel">
         <p className="eyebrow">SAFETY ALERTS</p>
