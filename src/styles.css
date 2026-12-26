@@ -377,3 +377,19 @@ body{background:radial-gradient(ellipse at 85% -10%,rgba(53,111,190,.2),transpar
     grid-template-columns: 1fr;
   }
 }
+
+
+/* Clear stale check-in state and polished device management */
+.status.stale{color:#f2c47d}
+.status.stale i{background:#d9a441}
+.device-management-actions button{padding:8px 10px;border:1px solid rgba(148,163,184,.18);border-radius:9px;background:rgba(16,29,48,.72)}
+.device-management-actions .danger-text-button{border-color:rgba(255,140,140,.22)}
+.device-card{transition:transform .18s ease,border-color .18s ease,box-shadow .18s ease}
+.device-card:hover{box-shadow:0 18px 42px rgba(0,0,0,.28)}
+.pagination{justify-content:flex-end;flex-wrap:wrap}
+.pagination span{min-width:76px;text-align:center}
+@media(max-width:560px){
+  .pagination{justify-content:space-between}
+  .device-management-actions{display:grid;grid-template-columns:1fr}
+  .device-management-actions button{text-align:center}
+}
