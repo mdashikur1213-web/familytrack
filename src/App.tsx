@@ -918,6 +918,20 @@ export default function App() {
       <a href="#activity">Activity</a>
     </nav>}
 
+    {selectedFamily && <section className="safety-hero">
+      <div className="safety-summary">
+        <div className="safety-summary-heading"><span className="safety-shield">✓</span><div><p className="eyebrow">SAFETY OVERVIEW</p><h2>{devices.length > 0 && devices.every((device) => device.last_seen_at && Date.now() - new Date(device.last_seen_at).getTime() < 25 * 60 * 1000 && device.connectivity_state !== "offline") ? "Your family devices are checking in" : "Your family safety overview"}</h2><p>Quick view of device connection, battery and recent activity.</p></div></div>
+        <div className="safety-mini-stats">
+          <div><span>Devices</span><strong>{devices.length}</strong><small>Paired devices</small></div>
+          <div><span>Recently online</span><strong>{devices.filter((device) => device.last_seen_at && Date.now() - new Date(device.last_seen_at).getTime() < 25 * 60 * 1000 && device.connectivity_state !== "offline").length}</strong><small>Checked in recently</small></div>
+          <div><span>Unread alerts</span><strong>{unreadAlerts}</strong><small>Need attention</small></div>
+        </div>
+      </div>
+      <div className="safety-emergency">
+        <span className="emergency-label">EMERGENCY</span><strong>Safety alerts</strong><b>{unreadAlerts}</b><small>Unread alerts</small><a href="#alerts">View alert inbox ↗</a>
+      </div>
+    </section>}
+
     {families.length === 0 && <section className="empty-card">
       <div className="empty-icon">⌂</div><h2>Create your first family</h2><p className="muted">A family space lets you invite a device owner to connect after reviewing and accepting the sharing options.</p>
       <form className="inline-form" onSubmit={createFamily}><input value={familyName} onChange={(event) => setFamilyName(event.target.value)} maxLength={120} placeholder="e.g. Rahman Family" required /><button className="primary-button" disabled={busy}>Create family</button></form>
