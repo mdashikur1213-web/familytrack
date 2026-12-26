@@ -48,6 +48,12 @@ type ScreenEvent = {
   event_type: "screen_on" | "screen_off";
   event_at: string;
 };
+type ScreenSession = {
+  deviceId: string;
+  startedAt: string;
+  endedAt: string | null;
+  durationMs: number;
+};
 type SafeZone = {
   id: string;
   device_id: string;
@@ -353,7 +359,7 @@ export default function App() {
         .eq("family_id", id)
         .gte("event_at", sevenDaysAgo)
         .order("event_at", { ascending: false })
-        .limit(30);
+        .limit(200);
       if (screenResult.error) throw screenResult.error;
 
       const safeZoneResult = await supabase.from("safe_zones")
@@ -482,6 +488,36 @@ export default function App() {
       .sort((a, b) => b.totalMs - a.totalMs)
       .slice(0, 8);
   }, [events]);
+
+  const screenSessions = useMemo<ScreenSession[]>(() => {
+    const byDevice = new Map<string, ScreenEvent[]>();
+    for (const event of screenEvents) {
+      const list = byDevice.get(event.device_id) ?? [];
+      list.push(event);
+      byDevice.set(event.device_id, list);
+    }
+    const sessions: ScreenSession[] = [];
+    for (const [deviceId, list] of byDevice) {
+      const ordered = [...list].sort((a, b) => new Date(a.event_at).getTime() - new Date(b.event_at).getTime());
+      let startedAt: string | null = null;
+      for (const event of ordered) {
+        if (event.event_type === "screen_on") {
+          if (startedAt == null) startedAt = event.event_at;
+        } else if (startedAt != null) {
+          sessions.push({ deviceId, startedAt, endedAt: event.event_at, durationMs: Math.max(0, new Date(event.event_at).getTime() - new Date(startedAt).getTime()) });
+          startedAt = null;
+        }
+      }
+      if (startedAt != null) sessions.push({ deviceId, startedAt, endedAt: null, durationMs: Math.max(0, Date.now() - new Date(startedAt).getTime()) });
+    }
+    return sessions.sort((a, b) => new Date(b.startedAt).getTime() - new Date(a.startedAt).getTime());
+  }, [screenEvents]);
+
+  const latestScreenSessionByDevice = useMemo(() => {
+    const latest = new Map<string, ScreenSession>();
+    for (const session of screenSessions) if (!latest.has(session.deviceId)) latest.set(session.deviceId, session);
+    return latest;
+  }, [screenSessions]);
 
   const unreadAlerts = useMemo(() => alerts.filter((alert) => alert.read_at == null).length, [alerts]);
   const filteredAlerts = useMemo(() => alerts.filter((alert) => alertFilter === "all" || (alertFilter === "unread" ? alert.read_at == null : alert.read_at != null)), [alerts, alertFilter]);
@@ -859,6 +895,7 @@ export default function App() {
         {devices.length === 0 ? <p className="muted small-text">Pair a device to see its live status.</p> : <div className="overview-grid">{devices.map((device) => {
           const latestApp = latestByDevice.get(device.id);
           const lastScreen = screenEvents.find((event) => event.device_id === device.id);
+          const screenSession = latestScreenSessionByDevice.get(device.id);
           const latestSos = alerts.find((alert) => alert.device_id === device.id && alert.alert_type === "sos");
           const screenState = lastScreen ? (lastScreen.event_type === "screen_on" ? "ON" : "OFF") : "Unknown";
           const seenFresh = device.last_seen_at != null && Date.now() - new Date(device.last_seen_at).getTime() < 25 * 60 * 1000;
@@ -868,6 +905,7 @@ export default function App() {
             <div className="overview-card-head"><strong>{device.device_name}</strong><span className={seenFresh && device.connectivity_state !== "offline" ? "status online" : "status stale"}><i />{statusText}</span></div>
             <div className="overview-metrics">
               <div><span>Screen</span><strong>{screenState}</strong></div>
+              <div><span>Last screen session</span><strong>{screenSession ? formatDuration(screenSession.durationMs) : "No session yet"}</strong></div>
               <div><span>Latest reported app</span><strong>{latestApp?.app_label || latestApp?.package_name || "No recent event"}</strong></div>
               <div><span>Location</span><strong className={fresh && device.sharing_enabled ? "metric-good" : "metric-muted"}>{device.sharing_enabled ? (fresh ? "LIVE" : "ON · STALE") : "OFF"}</strong></div>
               <div><span>Battery</span><strong>{device.battery_percent == null ? "—" : `${device.battery_percent}%`}</strong></div>
@@ -1022,7 +1060,15 @@ export default function App() {
       </section>
 
       <section id="activity" className="lower-grid">
-        <article className="panel"><p className="eyebrow">SCREEN ACTIVITY</p><h3>Screen on/off history</h3>{screenEvents.length === 0 ? <p className="muted small-text">No screen events have been shared yet. This requires the device owner to grant Screen Events consent and Android Usage Access.</p> : <div className="event-list">{screenEvents.slice(screenPage * 5, screenPage * 5 + 5).map((event) => <div className="event-row" key={event.id}><div><strong>{devices.find((device) => device.id === event.device_id)?.device_name ?? "Device"}</strong><small>{event.event_type === "screen_on" ? "Screen turned on" : "Screen turned off"}</small></div><time>{formatDate(event.event_at)}</time></div>)}</div>}<PageControls page={screenPage} setPage={setScreenPage} total={screenEvents.length} /></article>
+        <article className="panel screen-sessions-panel">
+          <p className="eyebrow">SCREEN TIME</p><h3>Screen-on sessions</h3>
+          <p className="muted small-text">Each session is calculated from recorded screen-on and screen-off timestamps. An active session grows as new dashboard data arrives.</p>
+          {screenSessions.length === 0 ? <p className="muted small-text">No screen sessions yet. The device owner must enable Screen Events consent and Android Usage Access.</p> : <div className="event-list">{screenSessions.slice(screenPage * 5, screenPage * 5 + 5).map((session, index) => <div className="event-row" key={session.deviceId + ":" + session.startedAt + ":" + index}><div><strong>{devices.find((device) => device.id === session.deviceId)?.device_name ?? "Device"}</strong><small>{session.endedAt ? "Screen on " + formatDate(session.startedAt) + " · off " + formatDate(session.endedAt) : "Screen still reported on · started " + formatDate(session.startedAt)}</small></div><time className={session.endedAt ? "" : "session-active"}>{formatDuration(session.durationMs)}{session.endedAt ? "" : " · active"}</time></div>)}</div>}
+          <PageControls page={screenPage} setPage={setScreenPage} total={screenSessions.length} />
+          <details className="screen-event-details"><summary>Show raw screen on/off history</summary>
+            {screenEvents.length === 0 ? <p className="muted small-text">No events recorded.</p> : <div className="event-list">{screenEvents.slice(0, 20).map((event) => <div className="event-row" key={event.id}><div><strong>{devices.find((device) => device.id === event.device_id)?.device_name ?? "Device"}</strong><small>{event.event_type === "screen_on" ? "Screen turned on" : "Screen turned off"}</small></div><time>{formatDate(event.event_at)}</time></div>)}</div>}
+          </details>
+        </article>
         <article className="panel"><p className="eyebrow">APP TIME ESTIMATE</p><h3>Observed foreground time</h3><p className="muted small-text">Estimated from the consented foreground/background events currently synced to the dashboard. It may be incomplete if a sync or app transition was missed.</p>{usageSummary.length === 0 ? <p className="muted small-text">No complete app sessions are available yet.</p> : <div className="event-list">{usageSummary.slice(summaryPage * 5, summaryPage * 5 + 5).map((item) => <div className="event-row" key={`${item.deviceId}:${item.packageName}`}><div><strong>{item.appLabel}</strong><small>{devices.find((device) => device.id === item.deviceId)?.device_name ?? "Device"}</small></div><time>{formatDuration(item.totalMs)}</time></div>)}</div>}<PageControls page={summaryPage} setPage={setSummaryPage} total={usageSummary.length} /></article>
         <article className="panel"><p className="eyebrow">APP ACTIVITY</p><h3>Shared app usage</h3>{events.length === 0 ? <p className="muted small-text">No app-usage events have been shared yet. App usage remains optional and requires the device owner to enable Usage Access.</p> : <div className="event-list">{events.slice(usagePage * 5, usagePage * 5 + 5).map((event) => <div className="event-row" key={event.id}><div><strong>{event.app_label || event.package_name}</strong><small>{event.event_type === "foreground" ? "App opened" : "App left foreground"}</small></div><time>{formatDate(event.event_at)}</time></div>)}</div>}<PageControls page={usagePage} setPage={setUsagePage} total={events.length} /></article>
       </section>
