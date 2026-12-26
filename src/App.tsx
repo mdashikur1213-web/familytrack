@@ -295,6 +295,12 @@ export default function App() {
   const [alertFilter, setAlertFilter] = useState<"all" | "unread" | "read">("all");
   const [locationPage, setLocationPage] = useState(0);
   const [summaryPage, setSummaryPage] = useState(0);
+  const [clockNow, setClockNow] = useState(Date.now());
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setClockNow(Date.now()), 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
@@ -506,6 +512,15 @@ export default function App() {
       .slice(0, 8);
   }, [events]);
 
+  const latestScreenEventByDevice = useMemo(() => {
+    const latest = new Map<string, ScreenEvent>();
+    for (const event of screenEvents) {
+      const previous = latest.get(event.device_id);
+      if (!previous || new Date(event.event_at).getTime() > new Date(previous.event_at).getTime()) latest.set(event.device_id, event);
+    }
+    return latest;
+  }, [screenEvents]);
+
   const screenSessions = useMemo<ScreenSession[]>(() => {
     const byDevice = new Map<string, ScreenEvent[]>();
     for (const event of screenEvents) {
@@ -525,7 +540,7 @@ export default function App() {
           startedAt = null;
         }
       }
-      if (startedAt != null) sessions.push({ deviceId, startedAt, endedAt: null, durationMs: Math.max(0, Date.now() - new Date(startedAt).getTime()) });
+      if (startedAt != null) sessions.push({ deviceId, startedAt, endedAt: null, durationMs: Math.max(0, clockNow - new Date(startedAt).getTime()) });
     }
     return sessions.sort((a, b) => new Date(b.startedAt).getTime() - new Date(a.startedAt).getTime());
   }, [screenEvents]);
@@ -1035,7 +1050,8 @@ export default function App() {
             ) : (
               <div className="device-label-row"><p className="muted small-text">Android device</p><button className="text-button" onClick={() => { setRenameDeviceId(device.id); setRenameDeviceName(device.device_name); }}>Rename phone</button></div>
             )}
-            <div className="device-stats"><div><span>Sharing</span><strong>{device.sharing_enabled ? (isLocationFresh(device.last_location_at) ? "On" : "No recent update") : "Paused"}</strong></div><div><span>Battery</span><strong>{device.battery_percent == null ? "—" : `${device.battery_percent}%`}{device.battery_charging ? " ⚡" : ""}</strong></div><div><span>Location permission</span><strong>{device.location_permission}</strong></div><div><span>GPS services</span><strong>{device.location_services_enabled == null ? "Unknown" : device.location_services_enabled ? "On" : "Off"}</strong></div></div>
+            <div className="device-stats"><div><span>Screen</span><strong>{latestScreenEventByDevice.get(device.id) ? (latestScreenEventByDevice.get(device.id)!.event_type === "screen_on" ? "On" : "Off") : "Not reported"}</strong></div><div><span>Screen time</span><strong>{latestScreenSessionByDevice.get(device.id) ? formatDuration(latestScreenSessionByDevice.get(device.id)!.durationMs) : "—"}</strong></div><div><span>Sharing</span><strong>{device.sharing_enabled ? (isLocationFresh(device.last_location_at) ? "On" : "No recent update") : "Paused"}</strong></div><div><span>Battery</span><strong>{device.battery_percent == null ? "—" : `${device.battery_percent}%`}{device.battery_charging ? " ⚡" : ""}</strong></div><div><span>Location permission</span><strong>{device.location_permission}</strong></div><div><span>GPS services</span><strong>{device.location_services_enabled == null ? "Unknown" : device.location_services_enabled ? "On" : "Off"}</strong></div></div>
+            <div className="device-footer"><span>Last screen event</span><strong>{latestScreenEventByDevice.get(device.id) ? `${latestScreenEventByDevice.get(device.id)!.event_type === "screen_on" ? "On" : "Off"} · ${formatDate(latestScreenEventByDevice.get(device.id)!.event_at)} (${durationSince(latestScreenEventByDevice.get(device.id)!.event_at)})` : "Not reported"}</strong></div>
             <div className="device-footer"><span>Last seen</span><strong>{formatDate(device.last_seen_at)}</strong></div>
             <div className="device-footer"><span>Last location</span><strong>{formatDate(device.last_location_at)}</strong></div>
             {latest && <div className="activity-preview"><span>Latest shared app event</span><strong>{latest.app_label || latest.package_name}</strong><small>{latest.event_type === "foreground" ? "Opened" : "Left app"} · {durationSince(latest.event_at)}</small></div>}
