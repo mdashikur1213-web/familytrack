@@ -423,3 +423,26 @@ body{background:radial-gradient(ellipse at 85% -10%,rgba(53,111,190,.2),transpar
 .app-usage-row .bar-track{height:9px;border-radius:20px}
 .app-usage-row .bar-track span{height:100%;border-radius:20px}
 @media(max-width:640px){.weekly-bars{gap:5px}.weekly-bar strong{font-size:8px}.weekly-bar small{font-size:9px}}
+
+/* FamilyTrack Safety Overview redesign */
+.safety-hero{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(210px,.72fr);gap:16px;margin:18px 0 26px}
+.safety-summary{padding:22px;border:1px solid #24445a;border-radius:18px;background:radial-gradient(ellipse at 12% 0%,rgba(40,163,146,.17),transparent 48%),linear-gradient(135deg,#102d32,#14263c 68%,#132039);box-shadow:0 18px 42px rgba(0,0,0,.18)}
+.safety-summary-heading{display:flex;align-items:center;gap:14px}
+.safety-summary-heading .eyebrow{margin-bottom:5px}
+.safety-summary-heading h2{font-size:21px;margin:0 0 4px}
+.safety-summary-heading p:last-child{margin:0;color:#9fb3c8;font-size:11px}
+.safety-shield{flex:0 0 42px;width:42px;height:42px;display:grid;place-items:center;border-radius:14px;background:#145c50;color:#83f0cf;font-size:22px;font-weight:800}
+.safety-mini-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:22px}
+.safety-mini-stats>div{display:grid;gap:5px;padding:12px;border:1px solid rgba(133,176,194,.16);border-radius:12px;background:rgba(5,16,28,.28)}
+.safety-mini-stats span,.safety-mini-stats small{font-size:10px;color:#9fb2c9}
+.safety-mini-stats strong{font:800 24px Manrope,sans-serif;color:#eaf6ff}
+.safety-emergency{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:8px;padding:20px;border:1px solid #643448;border-radius:18px;background:radial-gradient(circle at 80% 18%,rgba(255,79,104,.18),transparent 40%),linear-gradient(145deg,#3a1c2a,#281a2a)}
+.safety-emergency .emergency-label{font-size:9px;letter-spacing:.16em;color:#ff9baa;font-weight:800}
+.safety-emergency strong{font:700 17px Manrope,sans-serif;color:#ffe9ed}
+.safety-emergency b{font:800 35px Manrope,sans-serif;color:#ff6c80;line-height:1}
+.safety-emergency small{font-size:10px;color:#d6aab4}
+.safety-emergency a{margin-top:5px;color:#ffc1cb;font-size:11px;font-weight:700;text-decoration:none}
+.dashboard-nav{position:sticky;top:8px;z-index:20;backdrop-filter:blur(14px);background:rgba(11,18,32,.88);box-shadow:0 8px 24px rgba(0,0,0,.16)}
+.live-overview{margin-top:8px}
+.overview-card{border-color:#29415a;background:linear-gradient(145deg,#12253b,#101c30)}
+@media(max-width:700px){.safety-hero{grid-template-columns:1fr;gap:10px}.safety-summary{padding:17px}.safety-mini-stats{gap:7px}.safety-mini-stats>div{padding:9px}.safety-mini-stats strong{font-size:20px}.safety-emergency{padding:15px}}
