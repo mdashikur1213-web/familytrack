@@ -54,6 +54,13 @@ type ScreenSession = {
   endedAt: string | null;
   durationMs: number;
 };
+type BatteryPoint = {
+  id: number;
+  device_id: string;
+  battery_percent: number;
+  charging: boolean | null;
+  recorded_at: string;
+};
 type SafeZone = {
   id: string;
   device_id: string;
@@ -265,6 +272,7 @@ export default function App() {
   const [locations, setLocations] = useState<LocationPoint[]>([]);
   const [alerts, setAlerts] = useState<SafetyAlert[]>([]);
   const [screenEvents, setScreenEvents] = useState<ScreenEvent[]>([]);
+  const [batteryHistory, setBatteryHistory] = useState<BatteryPoint[]>([]);
   const [safeZones, setSafeZones] = useState<SafeZone[]>([]);
   const [safeZoneName, setSafeZoneName] = useState("Home");
   const [safeZonePlaceQuery, setSafeZonePlaceQuery] = useState("");
@@ -362,6 +370,14 @@ export default function App() {
         .limit(200);
       if (screenResult.error) throw screenResult.error;
 
+      const batteryResult = await supabase.from("battery_history")
+        .select("id, device_id, battery_percent, charging, recorded_at")
+        .eq("family_id", id)
+        .gte("recorded_at", sevenDaysAgo)
+        .order("recorded_at", { ascending: false })
+        .limit(100);
+      if (batteryResult.error) throw batteryResult.error;
+
       const safeZoneResult = await supabase.from("safe_zones")
         .select("id, device_id, name, center_latitude, center_longitude, radius_m, enabled")
         .eq("family_id", id)
@@ -370,6 +386,7 @@ export default function App() {
 
       setAlerts((alertResult.data ?? []) as SafetyAlert[]);
       setScreenEvents((screenResult.data ?? []) as ScreenEvent[]);
+      setBatteryHistory((batteryResult.data ?? []) as BatteryPoint[]);
       setSafeZones((safeZoneResult.data ?? []) as SafeZone[]);
       setDevices((deviceResult.data ?? []) as Device[]);
       setEvents((eventResult.data ?? []) as UsageEvent[]);
@@ -518,6 +535,25 @@ export default function App() {
     for (const session of screenSessions) if (!latest.has(session.deviceId)) latest.set(session.deviceId, session);
     return latest;
   }, [screenSessions]);
+
+  const dailyScreenTime = useMemo(() => {
+    const days = Array.from({ length: 7 }, (_, index) => {
+      const date = new Date();
+      date.setHours(0, 0, 0, 0);
+      date.setDate(date.getDate() - (6 - index));
+      return { key: date.toLocaleDateString(), label: date.toLocaleDateString(undefined, { weekday: "short" }), totalMs: 0 };
+    });
+    const byKey = new Map(days.map((day) => [day.key, day]));
+    for (const session of screenSessions) {
+      const key = new Date(session.startedAt).toLocaleDateString();
+      const day = byKey.get(key);
+      if (day) day.totalMs += session.durationMs;
+    }
+    return days;
+  }, [screenSessions]);
+
+  const maxDailyScreenMs = Math.max(1, ...dailyScreenTime.map((day) => day.totalMs));
+  const maxAppUsageMs = Math.max(1, ...usageSummary.map((item) => item.totalMs));
 
   const unreadAlerts = useMemo(() => alerts.filter((alert) => alert.read_at == null).length, [alerts]);
   const filteredAlerts = useMemo(() => alerts.filter((alert) => alertFilter === "all" || (alertFilter === "unread" ? alert.read_at == null : alert.read_at != null)), [alerts, alertFilter]);
@@ -1060,6 +1096,21 @@ export default function App() {
       </section>
 
       <section id="activity" className="lower-grid">
+        <article className="panel analytics-panel">
+          <p className="eyebrow">WEEKLY ACTIVITY</p><h3>Daily screen time</h3>
+          <p className="muted small-text">Estimated from recorded screen-on/off sessions in the latest seven days.</p>
+          <div className="weekly-bars">{dailyScreenTime.map((day) => <div className="weekly-bar" key={day.key}><strong>{day.totalMs ? formatDuration(day.totalMs) : "0m"}</strong><div className="bar-track"><span style={{ height: Math.max(3, day.totalMs / maxDailyScreenMs * 100) + "%" }} /></div><small>{day.label}</small></div>)}</div>
+        </article>
+        <article className="panel analytics-panel">
+          <p className="eyebrow">APP USAGE CHART</p><h3>Most-used apps</h3>
+          <p className="muted small-text">Estimated foreground time from consented app activity events.</p>
+          {usageSummary.length === 0 ? <p className="muted small-text">No complete app sessions yet.</p> : <div className="app-usage-bars">{usageSummary.slice(0, 6).map((item) => <div className="app-usage-row" key={item.deviceId + ":" + item.packageName}><div><strong>{item.appLabel}</strong><small>{formatDuration(item.totalMs)}</small></div><div className="bar-track"><span style={{ width: Math.max(2, item.totalMs / maxAppUsageMs * 100) + "%" }} /></div></div>)}</div>}
+        </article>
+        <article className="panel analytics-panel">
+          <p className="eyebrow">BATTERY HISTORY</p><h3>Recent battery levels</h3>
+          <p className="muted small-text">Recorded during successful device-status syncs.</p>
+          {batteryHistory.length === 0 ? <p className="muted small-text">No battery history yet. Device Status consent and a successful sync are required.</p> : <div className="event-list">{batteryHistory.slice(0, 8).map((point) => <div className="event-row" key={point.id}><div><strong>{devices.find((device) => device.id === point.device_id)?.device_name ?? "Device"}</strong><small>{formatDate(point.recorded_at)} · {point.charging ? "Charging" : "Not charging"}</small></div><time>{point.battery_percent}%</time></div>)}</div>}
+        </article>
         <article className="panel screen-sessions-panel">
           <p className="eyebrow">SCREEN TIME</p><h3>Screen-on sessions</h3>
           <p className="muted small-text">Each session is calculated from recorded screen-on and screen-off timestamps. An active session grows as new dashboard data arrives.</p>
