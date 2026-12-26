@@ -121,7 +121,8 @@ object FamilyTrackSupabase {
 
     suspend fun redeemPairing(code: String, deviceName: String, categories: List<String>): PairingResult {
         require(isConfigured) { "Supabase is not configured. Add project URL and publishable key to local.properties." }
-        require(code.filter { it.isLetterOrDigit() }.length == 12) { "Enter the 12-character pairing code." }
+        val normalizedCode = code.uppercase().filter { it in "ABCDEFGHJKLMNPQRSTUVWXYZ23456789" }
+        require(normalizedCode.length == 12) { "Enter all 12 characters of the pairing code. Hyphens and spaces are ignored." }
         require(deviceName.isNotBlank() && deviceName.length <= 120) { "Enter a valid device name." }
         require(categories.isNotEmpty()) { "Select at least one consent category." }
 
@@ -129,7 +130,7 @@ object FamilyTrackSupabase {
             function = "device-pairing",
             body = buildJsonObject {
                 put("action", "redeem")
-                put("code", code)
+                put("code", normalizedCode)
                 put("device_name", deviceName.trim())
                 put("consent_confirmed", true)
                 put("consent_categories", buildJsonArray {
