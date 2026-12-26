@@ -284,61 +284,82 @@ export default function App() {
       : nextFamilies[0]?.id ?? "");
   }, []);
 
-  const loadFamilyData = useCallback(async (id: string) => {
-    const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
-    const [deviceResult, eventResult, locationResult, alertResult, screenResult, safeZoneResult] = await Promise.all([
-      supabase.from("devices")
+  const familyLoadRef = useRef(new Map<string, Promise<void>>());
+
+  const loadFamilyData = useCallback((id: string) => {
+    const inFlight = familyLoadRef.current.get(id);
+    if (inFlight) return inFlight;
+
+    const request = (async () => {
+      const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
+
+      // Run dashboard reads sequentially to avoid exhausting the Supabase
+      // PostgREST connection pool when refresh, realtime and polling overlap.
+      const deviceResult = await supabase.from("devices")
         .select("id, device_name, is_online, sharing_enabled, location_permission, location_services_enabled, connectivity_state, battery_percent, battery_charging, last_seen_at, last_location_at")
         .eq("family_id", id)
         .is("revoked_at", null)
-        .order("created_at", { ascending: false }),
-      supabase.from("app_usage_events")
+        .order("created_at", { ascending: false });
+      if (deviceResult.error) throw deviceResult.error;
+
+      const eventResult = await supabase.from("app_usage_events")
         .select("id, device_id, app_label, package_name, event_type, event_at")
         .eq("family_id", id)
         .gte("event_at", sevenDaysAgo)
         .order("event_at", { ascending: false })
-        .limit(500),
-      supabase.from("locations")
+        .limit(500);
+      if (eventResult.error) throw eventResult.error;
+
+      const locationResult = await supabase.from("locations")
         .select("id, device_id, recorded_at, latitude, longitude, accuracy_m")
         .eq("family_id", id)
         .gte("recorded_at", sevenDaysAgo)
         .order("recorded_at", { ascending: false })
-        .limit(250),
-      supabase.from("alerts")
+        .limit(250);
+      if (locationResult.error) throw locationResult.error;
+
+      const alertResult = await supabase.from("alerts")
         .select("id, device_id, alert_type, message, created_at, read_at")
         .eq("family_id", id)
         .gte("created_at", sevenDaysAgo)
         .order("created_at", { ascending: false })
-        .limit(30),
-      supabase.from("screen_events")
+        .limit(30);
+      if (alertResult.error) throw alertResult.error;
+
+      const screenResult = await supabase.from("screen_events")
         .select("id, device_id, event_type, event_at")
         .eq("family_id", id)
         .gte("event_at", sevenDaysAgo)
         .order("event_at", { ascending: false })
-        .limit(30),
-      supabase.from("safe_zones")
+        .limit(30);
+      if (screenResult.error) throw screenResult.error;
+
+      const safeZoneResult = await supabase.from("safe_zones")
         .select("id, device_id, name, center_latitude, center_longitude, radius_m, enabled")
         .eq("family_id", id)
-        .order("created_at", { ascending: false }),
-    ]);
-    if (deviceResult.error) throw deviceResult.error;
-    if (eventResult.error) throw eventResult.error;
-    if (locationResult.error) throw locationResult.error;
-    if (alertResult.error) throw alertResult.error;
-    if (screenResult.error) throw screenResult.error;
-    if (safeZoneResult.error) throw safeZoneResult.error;
-    setAlerts((alertResult.data ?? []) as SafetyAlert[]);
-    setScreenEvents((screenResult.data ?? []) as ScreenEvent[]);
-    setSafeZones((safeZoneResult.data ?? []) as SafeZone[]);
-    setDevices((deviceResult.data ?? []) as Device[]);
-    setEvents((eventResult.data ?? []) as UsageEvent[]);
-    setLocations((locationResult.data ?? []) as LocationPoint[]);
-    const nextLocations = (locationResult.data ?? []) as LocationPoint[];
-    if (nextLocations.length > 0) {
-      setMapDeviceId((current) => nextLocations.some((point) => point.device_id === current)
-        ? current
-        : nextLocations[0].device_id);
-    }
+        .order("created_at", { ascending: false });
+      if (safeZoneResult.error) throw safeZoneResult.error;
+
+      setAlerts((alertResult.data ?? []) as SafetyAlert[]);
+      setScreenEvents((screenResult.data ?? []) as ScreenEvent[]);
+      setSafeZones((safeZoneResult.data ?? []) as SafeZone[]);
+      setDevices((deviceResult.data ?? []) as Device[]);
+      setEvents((eventResult.data ?? []) as UsageEvent[]);
+      setLocations((locationResult.data ?? []) as LocationPoint[]);
+      const nextLocations = (locationResult.data ?? []) as LocationPoint[];
+      if (nextLocations.length > 0) {
+        setMapDeviceId((current) => nextLocations.some((point) => point.device_id === current)
+          ? current
+          : nextLocations[0].device_id);
+      }
+    })();
+
+    familyLoadRef.current.set(id, request);
+    const cleanup = () => {
+      if (familyLoadRef.current.get(id) === request) familyLoadRef.current.delete(id);
+    };
+    void request.then(cleanup, cleanup);
+    return request;
   }, []);
 
   useEffect(() => {
