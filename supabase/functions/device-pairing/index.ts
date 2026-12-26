@@ -84,7 +84,11 @@ export default {
       }
 
       const rawCode = generateCode();
-      const codeHash = await sha256(rawCode);
+      const normalizedCode = normalizeCode(rawCode);
+      if (!normalizedCode) {
+        return json({ error: "Could not generate a valid pairing code. Please try again." }, 500);
+      }
+      const codeHash = await sha256(normalizedCode);
       const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
 
       const { data: invitation, error } = await ctx.supabaseAdmin
