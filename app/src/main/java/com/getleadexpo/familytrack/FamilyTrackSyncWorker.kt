@@ -296,7 +296,7 @@ object FamilyTrackBackgroundSync {
             .build()
         WorkManager.getInstance(context).enqueueUniquePeriodicWork(
             PERIODIC_NAME,
-            ExistingPeriodicWorkPolicy.KEEP,
+            ExistingPeriodicWorkPolicy.UPDATE,
             periodic
         )
         val initial = OneTimeWorkRequestBuilder<FamilyTrackSyncWorker>()
