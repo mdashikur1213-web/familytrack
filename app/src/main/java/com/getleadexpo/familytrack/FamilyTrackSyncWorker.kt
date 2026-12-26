@@ -130,70 +130,101 @@ class FamilyTrackSyncWorker(
                 return Result.success()
             }
 
-            if ("device_status" in consent) {
-                val batteryManager = context.getSystemService(Context.BATTERY_SERVICE) as BatteryManager
-                val batteryPercent = batteryManager.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
-                    .takeIf { it in 0..100 }
-                val batteryIntent = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
-                val batteryState = batteryIntent?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
-                val charging = batteryState == BatteryManager.BATTERY_STATUS_CHARGING ||
-                    batteryState == BatteryManager.BATTERY_STATUS_FULL
-                val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
-                val coarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
-                val permission = when {
-                    fine -> "granted"
-                    coarse -> "limited"
-                    else -> "denied"
-                }
-                val locationManager = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
-                val locationEnabled = runCatching {
-                    locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER) ||
-                        locationManager.isProviderEnabled(LocationManager.NETWORK_PROVIDER)
-                }.getOrDefault(false)
-                val connectivityManager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-                val network = connectivityManager.activeNetwork
-                val capabilities = network?.let { connectivityManager.getNetworkCapabilities(it) }
-                val connectivity = if (
-                    capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true &&
-                    capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
-                ) "online" else "offline"
+            var successfulCategories = 0
+            var failedCategories = 0
 
-                FamilyTrackSupabase.updateDeviceStatus(
-                    DeviceStatusParams(
-                        p_device_id = deviceId,
-                        p_battery_percent = batteryPercent,
-                        p_battery_charging = charging,
-                        p_location_permission = permission,
-                        p_location_services_enabled = locationEnabled,
-                        p_connectivity_state = connectivity,
-                    )
-                )
-            }
-            if (("app_usage" in consent || "screen_events" in consent) && hasUsageAccess(context)) {
-                UsageSync.syncRecentUsage(context, deviceId, familyId)
-            }
-            if (("location" in consent || "location_history" in consent) && hasLocationPermission(context)) {
-                val location = getPeriodicLocation(context)
-                if (location != null) {
-                    FamilyTrackSupabase.client.from("locations").insert(
-                        PeriodicLocationRecord(
-                            family_id = familyId,
-                            device_id = deviceId,
-                            recorded_at = Instant.ofEpochMilli(location.time).toString(),
-                            latitude = location.latitude,
-                            longitude = location.longitude,
-                            accuracy_m = if (location.hasAccuracy()) location.accuracy.toDouble() else null,
-                            altitude_m = if (location.hasAltitude()) location.altitude else null,
-                            speed_mps = if (location.hasSpeed()) location.speed.toDouble() else null,
-                            heading_deg = if (location.hasBearing()) location.bearing.toDouble() else null,
+            // Keep independent consented data streams independent. A failure in
+            // device-status upload must not prevent app-usage or location sync.
+            if ("device_status" in consent) {
+                try {
+                    val batteryManager = context.getSystemService(Context.BATTERY_SERVICE) as BatteryManager
+                    val batteryPercent = batteryManager.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+                        .takeIf { it in 0..100 }
+                    val batteryIntent = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+                    val batteryState = batteryIntent?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
+                    val charging = batteryState == BatteryManager.BATTERY_STATUS_CHARGING ||
+                        batteryState == BatteryManager.BATTERY_STATUS_FULL
+                    val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                    val coarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                    val permission = when {
+                        fine -> "granted"
+                        coarse -> "limited"
+                        else -> "denied"
+                    }
+                    val locationManager = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
+                    val locationEnabled = runCatching {
+                        locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER) ||
+                            locationManager.isProviderEnabled(LocationManager.NETWORK_PROVIDER)
+                    }.getOrDefault(false)
+                    val connectivityManager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+                    val network = connectivityManager.activeNetwork
+                    val capabilities = network?.let { connectivityManager.getNetworkCapabilities(it) }
+                    val connectivity = if (
+                        capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true &&
+                        capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+                    ) "online" else "offline"
+
+                    FamilyTrackSupabase.updateDeviceStatus(
+                        DeviceStatusParams(
+                            p_device_id = deviceId,
+                            p_battery_percent = batteryPercent,
+                            p_battery_charging = charging,
+                            p_location_permission = permission,
+                            p_location_services_enabled = locationEnabled,
+                            p_connectivity_state = connectivity,
                         )
                     )
-                    if ("safe_zones" in consent && (location.hasAccuracy().not() || location.accuracy <= 500f)) {
-                        checkSafeZones(context, deviceId, familyId, location)
+                    successfulCategories++
+                } catch (_: Exception) {
+                    failedCategories++
+                }
+            }
+
+            if ("app_usage" in consent || "screen_events" in consent) {
+                if (hasUsageAccess(context)) {
+                    try {
+                        UsageSync.syncRecentUsage(context, deviceId, familyId)
+                        successfulCategories++
+                    } catch (_: Exception) {
+                        failedCategories++
                     }
                 }
             }
-            Result.success()
+
+            // Periodic location snapshots are a separate, consent-gated stream.
+            // They do not depend on live LocationSharingService being enabled.
+            if (("location" in consent || "location_history" in consent) && hasLocationPermission(context)) {
+                try {
+                    val location = getPeriodicLocation(context)
+                    if (location != null) {
+                        FamilyTrackSupabase.client.from("locations").insert(
+                            PeriodicLocationRecord(
+                                family_id = familyId,
+                                device_id = deviceId,
+                                recorded_at = Instant.ofEpochMilli(location.time).toString(),
+                                latitude = location.latitude,
+                                longitude = location.longitude,
+                                accuracy_m = if (location.hasAccuracy()) location.accuracy.toDouble() else null,
+                                altitude_m = if (location.hasAltitude()) location.altitude else null,
+                                speed_mps = if (location.hasSpeed()) location.speed.toDouble() else null,
+                                heading_deg = if (location.hasBearing()) location.bearing.toDouble() else null,
+                            )
+                        )
+                        if ("safe_zones" in consent && (!location.hasAccuracy() || location.accuracy <= 500f)) {
+                            checkSafeZones(context, deviceId, familyId, location)
+                        }
+                        successfulCategories++
+                    }
+                } catch (_: Exception) {
+                    failedCategories++
+                }
+            }
+
+            // A partial failure must not starve the other consented data streams.
+            // WorkManager will run the next periodic sync; retry only if nothing
+            // could be uploaded in this pass.
+            if (failedCategories > 0 && successfulCategories == 0) Result.retry()
+            else Result.success()
         } catch (_: Exception) {
             Result.retry()
         }
