@@ -796,7 +796,7 @@ export default function App() {
           const lastScreen = screenEvents.find((event) => event.device_id === device.id);
           const latestSos = alerts.find((alert) => alert.device_id === device.id && alert.alert_type === "sos");
           const screenState = lastScreen ? (lastScreen.event_type === "screen_on" ? "ON" : "OFF") : "Unknown";
-          const seenFresh = device.last_seen_at != null && Date.now() - new Date(device.last_seen_at).getTime() < 5 * 60 * 1000;
+          const seenFresh = device.last_seen_at != null && Date.now() - new Date(device.last_seen_at).getTime() < 25 * 60 * 1000;
           const statusText = seenFresh ? (device.connectivity_state === "offline" ? "Last reported offline" : "Recently checked in") : "No recent check-in";
           const fresh = isLocationFresh(device.last_location_at);
           return <article className="overview-card" key={device.id}>
@@ -815,11 +815,11 @@ export default function App() {
       </section>
       <section className="panel sync-health-panel" aria-labelledby="sync-health-title">
         <p className="eyebrow">SYNC HEALTH</p>
-        <div className="alert-heading-row"><div><h3 id="sync-health-title">Device sync monitoring</h3><p className="muted small-text">Based on the latest timestamps reported by each paired device.</p></div><span className="count-pill">{devices.filter((device) => device.last_seen_at != null && Date.now() - new Date(device.last_seen_at).getTime() < 5 * 60 * 1000).length} recently seen</span></div>
+        <div className="alert-heading-row"><div><h3 id="sync-health-title">Device sync monitoring</h3><p className="muted small-text">Based on the latest timestamps reported by each paired device.</p></div><span className="count-pill">{devices.filter((device) => device.last_seen_at != null && Date.now() - new Date(device.last_seen_at).getTime() < 25 * 60 * 1000).length} recently seen</span></div>
         {devices.length === 0 ? <p className="muted small-text">No paired devices to monitor.</p> : <div className="event-list">{devices.map((device) => {
           const seenAge = device.last_seen_at ? Date.now() - new Date(device.last_seen_at).getTime() : Number.POSITIVE_INFINITY;
           const locationAge = device.last_location_at ? Date.now() - new Date(device.last_location_at).getTime() : Number.POSITIVE_INFINITY;
-          const recentlySeen = seenAge < 5 * 60 * 1000;
+          const recentlySeen = seenAge < 25 * 60 * 1000;
           const locationFresh = locationAge < 3 * 60 * 1000;
           const status = !device.sharing_enabled ? "Sharing paused" : !recentlySeen ? "Device sync delayed" : !locationFresh ? "Location update delayed" : "Updates recent";
           const statusClass = !device.sharing_enabled ? "status offline" : recentlySeen && locationFresh ? "status online" : "status offline";
@@ -865,7 +865,7 @@ export default function App() {
       {devices.length === 0 ? <section className="empty-card compact-empty"><h3>No devices paired yet</h3><p className="muted">Create a one-time pairing code and let the device owner complete setup on their phone.</p></section> :
         <section className="device-grid">{devices.slice(devicePage * 5, devicePage * 5 + 5).map((device) => {
           const latest = latestByDevice.get(device.id);
-          const lastSeenFresh = device.last_seen_at != null && Date.now() - new Date(device.last_seen_at).getTime() < 5 * 60 * 1000;
+          const lastSeenFresh = device.last_seen_at != null && Date.now() - new Date(device.last_seen_at).getTime() < 25 * 60 * 1000;
           const deviceOnline = device.is_online && device.connectivity_state !== "offline" && lastSeenFresh;
           const deviceStatusLabel = deviceOnline ? "Online" : lastSeenFresh && device.connectivity_state === "offline" ? "Last reported offline" : "No recent check-in";
           return <article className="device-card" key={device.id}>
