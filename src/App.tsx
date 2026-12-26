@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
+import { decode, isFull, isShort, recoverNearest } from "@erikmichelson/open-location-code-ts";
 import type { Session } from "@supabase/supabase-js";
 import { isSupabaseConfigured, supabase } from "./lib/supabase";
 
@@ -167,6 +168,8 @@ function LocationMap({ latitude, longitude, accuracy }: { latitude: number; long
 function SafeZoneMap({ latitude, longitude, radius, onPick }: {
   latitude: number; longitude: number; radius: number; onPick: (lat: number, lng: number) => void;
 }) {
+  const [mapMode, setMapMode] = useState<"street" | "satellite">("satellite");
+  const layerRef = useRef<{ street: any; satellite: any } | null>(null);
   const mapElement = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<any>(null);
   const markerRef = useRef<any>(null);
@@ -180,9 +183,13 @@ function SafeZoneMap({ latitude, longitude, radius, onPick }: {
       if (disposed || !mapElement.current || !window.L || mapRef.current) return;
       const L = window.L;
       const map = L.map(mapElement.current).setView([latitude, longitude], 14);
-      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      const street = L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
         maxZoom: 19, attribution: '&copy; OpenStreetMap contributors'
-      }).addTo(map);
+      });
+      const satellite = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", {
+        maxZoom: 19, attribution: 'Satellite imagery &copy; Esri, Maxar and contributors'
+      });
+      satellite.addTo(map);
       const marker = L.marker([latitude, longitude]).addTo(map);
       const circle = L.circle([latitude, longitude], { radius, color: "#38a5ff", fillColor: "#38a5ff", fillOpacity: 0.13 }).addTo(map);
       map.on("click", (event: any) => {
@@ -193,6 +200,7 @@ function SafeZoneMap({ latitude, longitude, radius, onPick }: {
         onPickRef.current(lat, lng);
       });
       mapRef.current = map; markerRef.current = marker; circleRef.current = circle;
+      layerRef.current = { street, satellite };
       window.setTimeout(() => map.invalidateSize(), 100);
     };
     if (window.L) setup();
@@ -207,8 +215,15 @@ function SafeZoneMap({ latitude, longitude, radius, onPick }: {
       }
       script.addEventListener("load", setup);
     }
-    return () => { disposed = true; if (mapRef.current) { mapRef.current.remove(); mapRef.current = null; markerRef.current = null; circleRef.current = null; } };
+    return () => { disposed = true; if (mapRef.current) { mapRef.current.remove(); mapRef.current = null; markerRef.current = null; circleRef.current = null; layerRef.current = null; } };
   }, []);
+
+  useEffect(() => {
+    if (!mapRef.current || !layerRef.current) return;
+    const { street, satellite } = layerRef.current;
+    if (mapMode === "satellite") { mapRef.current.removeLayer(street); satellite.addTo(mapRef.current); }
+    else { mapRef.current.removeLayer(satellite); street.addTo(mapRef.current); }
+  }, [mapMode]);
 
   useEffect(() => {
     if (!mapRef.current || !markerRef.current || !circleRef.current) return;
@@ -216,7 +231,14 @@ function SafeZoneMap({ latitude, longitude, radius, onPick }: {
     circleRef.current.setLatLng([latitude, longitude]).setRadius(radius);
   }, [latitude, longitude, radius]);
 
-  return <div ref={mapElement} className="safe-zone-map" aria-label="Select safe zone centre by tapping the map" />;
+  return <div className="safe-zone-map-shell">
+    <div className="location-map-switch" role="group" aria-label="Safe zone map type">
+      <button type="button" className={mapMode === "street" ? "active" : ""} onClick={() => setMapMode("street")}>Map</button>
+      <button type="button" className={mapMode === "satellite" ? "active" : ""} onClick={() => setMapMode("satellite")}>Satellite</button>
+    </div>
+    <div ref={mapElement} className="safe-zone-map" aria-label="Select safe zone centre by tapping the map" />
+    <div className="location-map-attribution">{mapMode === "satellite" ? "Satellite imagery © Esri, Maxar and contributors" : "© OpenStreetMap contributors"}</div>
+  </div>;
 }
 
 export default function App() {
@@ -639,17 +661,39 @@ export default function App() {
     setSafeZonePlaceBusy(true);
     setSafeZonePlaceMessage("");
     try {
-      const response = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q=${encodeURIComponent(query)}`);
+      const plusCodeMatch = query.match(/(?:[23456789CFGHJMPQRVWX]{2,8}\+{1}[23456789CFGHJMPQRVWX]{2,}|[23456789CFGHJMPQRVWX]{4,8}\+{1}[23456789CFGHJMPQRVWX]{2,3})/i);
+      if (plusCodeMatch) {
+        const code = plusCodeMatch[0].toUpperCase();
+        let fullCode = code;
+        if (isShort(code)) {
+          const locality = query.replace(plusCodeMatch[0], "").replace(/^[,\s]+|[,\s]+$/g, "");
+          if (!locality) throw new Error("This is a short Plus Code. Add a nearby area, e.g. Q9FX+QH, Shahidbag.");
+          const localityResponse = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q=${encodeURIComponent(locality + ", Bangladesh")}`);
+          if (!localityResponse.ok) throw new Error("Could not resolve the nearby area for this short Plus Code.");
+          const localityResults = await localityResponse.json() as Array<{ lat: string; lon: string; display_name?: string }>;
+          if (!localityResults[0]) throw new Error("Could not find nearby area " + locality + ". Try a fuller locality name.");
+          fullCode = recoverNearest(code, Number(localityResults[0].lat), Number(localityResults[0].lon));
+        } else if (!isFull(code)) {
+          throw new Error("That Plus Code format is not valid. Check the code and try again.");
+        }
+        const area = decode(fullCode);
+        setSafeZoneLatitude(area.latitudeCenter.toFixed(7));
+        setSafeZoneLongitude(area.longitudeCenter.toFixed(7));
+        setSafeZonePlaceMessage("Plus Code selected: " + fullCode + ". Review the satellite marker and radius before saving.");
+        return;
+      }
+      const searchQuery = query + (/bangladesh/i.test(query) ? "" : ", Bangladesh");
+      const response = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q=${encodeURIComponent(searchQuery)}`);
       if (!response.ok) throw new Error("Place search is temporarily unavailable. Try again or tap the map.");
       const results = await response.json() as Array<{ lat: string; lon: string; display_name?: string }>;
       const match = results[0];
       if (!match) {
-        setSafeZonePlaceMessage("No matching place found. Try a fuller address or postal code.");
+        setSafeZonePlaceMessage("No matching place found. Try a fuller address, Plus Code or postal code.");
         return;
       }
       setSafeZoneLatitude(Number(match.lat).toFixed(7));
       setSafeZoneLongitude(Number(match.lon).toFixed(7));
-      setSafeZonePlaceMessage(match.display_name ? `Selected: ${match.display_name}` : "Place selected. Review the map marker before saving.");
+      setSafeZonePlaceMessage(match.display_name ? "Selected: " + match.display_name : "Place selected. Review the map marker before saving.");
     } catch (reason) {
       setSafeZonePlaceMessage(readableError(reason));
     } finally {
