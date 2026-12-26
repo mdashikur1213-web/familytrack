@@ -139,7 +139,7 @@ export default {
 
       const { data: device, error: deviceError } = await ctx.supabase
         .from("devices")
-        .select("id")
+         .select("id, family_id")
         .eq("id", deviceId)
         .eq("device_user_id", userId)
         .is("revoked_at", null)
@@ -184,6 +184,21 @@ export default {
 
       if (updateError || !updatedDevice) {
         return json({ error: "Could not update device status" }, 500);
+      }
+
+      if (batteryPercent !== null) {
+        const { error: historyError } = await ctx.supabaseAdmin
+          .from("battery_history")
+          .insert({
+            family_id: device.family_id,
+            device_id: deviceId,
+            battery_percent: batteryPercent,
+            charging: batteryCharging,
+            recorded_at: now,
+          });
+        if (historyError) {
+          return json({ error: "Device status updated, but battery history could not be saved." }, 500);
+        }
       }
 
       return json({ status_updated: true, last_seen_at: now });
