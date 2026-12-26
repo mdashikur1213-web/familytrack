@@ -58,6 +58,18 @@ import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
+    override fun onStart() {
+        super.onStart()
+        // Reconcile owner-consented background work whenever the app returns.
+        // The worker still validates the active server session and consent before uploading.
+        val deviceId = SecureDeviceStorage.getString(this, "device_id")
+        val familyId = SecureDeviceStorage.getString(this, "family_id")
+        val consent = SecureDeviceStorage.getStringSet(this, "consent_categories")
+        if (!deviceId.isNullOrBlank() && !familyId.isNullOrBlank() && consent.isNotEmpty()) {
+            FamilyTrackBackgroundSync.schedule(this)
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         SecureDeviceStorage.migrateLegacy(this)
